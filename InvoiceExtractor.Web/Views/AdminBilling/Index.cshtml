@@ -1,0 +1,731 @@
+﻿@using System.Globalization
+@using InvoiceExtractor.Core.Entities
+@model IEnumerable<CreditTransaction>
+
+@{
+    ViewData["Title"] = "Panel SuperAdmin - Pagos, Paquetes, Modelos IA y Admins";
+    var accountsMap = ViewBag.AccountsMap as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var superAdmins = ViewBag.SuperAdmins as IEnumerable<SuperAdmin> ?? Enumerable.Empty<SuperAdmin>();
+    var aiModels = ViewBag.AiModels as IEnumerable<AiModelConfig> ?? Enumerable.Empty<AiModelConfig>();
+    var paymentMethods = ViewBag.PaymentMethods as IEnumerable<PaymentMethod> ?? Enumerable.Empty<PaymentMethod>();
+    var documentPacks = ViewBag.DocumentPacks as IEnumerable<DocumentPack> ?? Enumerable.Empty<DocumentPack>();
+
+    var formModel = ViewBag.ModelForm as AiModelConfig ?? new AiModelConfig();
+    var pmForm = ViewBag.PaymentMethodForm as PaymentMethod ?? new PaymentMethod { SortOrder = 1, IsEnabled = true };
+    var dpForm = ViewBag.DocumentPackForm as DocumentPack ?? new DocumentPack { SortOrder = 1, IsEnabled = true };
+
+    var pendingList = Model?.ToList() ?? new List<CreditTransaction>();
+    var paymentMethodsList = paymentMethods.ToList();
+    var documentPacksList = documentPacks.ToList();
+
+    var isEditingModel = formModel.Id > 0;
+    var isEditingPaymentMethod = pmForm.Id > 0;
+    var isEditingDocumentPack = dpForm.Id > 0;
+}
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    <!-- Encabezado -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Panel SuperAdmin
+            </span>
+            <h1 class="mt-2 text-2xl font-bold text-slate-900">Aprobación de Pagos, Paquetes, Modelos IA y SuperAdmins</h1>
+            <p class="text-sm text-slate-500 mt-1">
+                Aprueba comprobantes de pago, administra métodos de pago y paquetes de documentos, configura modelos de IA y gestiona SuperAdmins.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center px-3.5 py-2 rounded-lg text-sm font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                Pendientes: @pendingList.Count
+            </span>
+            <a asp-controller="AdminBilling" asp-action="TransactionAudit"
+               class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold text-sky-800 bg-sky-50 border border-sky-200 hover:bg-sky-100 transition">
+                Auditoría Transacciones
+            </a>
+            <a asp-controller="AdminBilling" asp-action="BatchCosts"
+               class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition">
+                Costos de Lotes
+            </a>
+            <a asp-controller="BatchInvoices" asp-action="Index"
+               class="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition">
+                Volver a Lotes
+            </a>
+        </div>
+    </div>
+
+    <!-- Alertas TempData -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800">
+            @TempData["SuccessMessage"]
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-800">
+            @TempData["ErrorMessage"]
+        </div>
+    }
+
+    <!-- Sección 1: Solicitudes de Pago Pendientes -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-lg font-semibold text-slate-900">Pagos Pendientes de Aprobación</h2>
+            <span class="text-xs text-slate-500">Solo se acreditan saldos o planes al aprobar</span>
+        </div>
+
+        @if (!pendingList.Any())
+        {
+            <div class="p-10 text-center">
+                <p class="text-slate-600 font-medium">No hay pagos pendientes en este momento.</p>
+                <p class="text-xs text-slate-400 mt-1">Cuando un cliente envíe un comprobante desde Checkout, aparecerá aquí.</p>
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
+                        <tr>
+                            <th class="px-4 py-3 text-left">#ID</th>
+                            <th class="px-4 py-3 text-left">Cuenta / Empresa</th>
+                            <th class="px-4 py-3 text-left">Tipo / Detalle</th>
+                            <th class="px-4 py-3 text-right">Monto</th>
+                            <th class="px-4 py-3 text-left">Método</th>
+                            <th class="px-4 py-3 text-left">Referencia</th>
+                            <th class="px-4 py-3 text-left">Fecha (UTC)</th>
+                            <th class="px-4 py-3 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200 bg-white">
+                        @foreach (var tx in pendingList)
+                        {
+                            var accountName = accountsMap.TryGetValue(tx.AccountId, out var accName)
+                            ? $"{accName} (ID: {tx.AccountId})"
+                            : $"Cuenta #{tx.AccountId}";
+
+                            var isPack = tx.TransactionType == "PACK_PURCHASE";
+                            var detailText = isPack
+                            ? $"Paquete (+{tx.DocumentDelta} docs)"
+                            : $"Plan: {tx.TargetPlanName ?? "Mensual"}";
+
+                            <tr class="hover:bg-slate-50/80 transition">
+                                <td class="px-4 py-3.5 font-mono text-xs text-slate-500">#@tx.Id</td>
+                                <td class="px-4 py-3.5 font-medium text-slate-900">@accountName</td>
+                                <td class="px-4 py-3.5">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold @(isPack ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800")">
+                                        @detailText
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(tx.Notes))
+                                    {
+                                        <div class="text-xs text-slate-500 mt-1">@tx.Notes</div>
+                                    }
+                                </td>
+                                <td class="px-4 py-3.5 text-right font-semibold text-slate-900">
+                                    $@(tx.AmountPaid?.ToString("N2") ?? "0.00")
+                                </td>
+                                <td class="px-4 py-3.5 text-slate-700">@(tx.PaymentMethodName ?? "-")</td>
+                                <td class="px-4 py-3.5 font-mono text-xs font-semibold text-slate-800">
+                                    @(tx.PaymentReference ?? "-")
+                                </td>
+                                <td class="px-4 py-3.5 text-xs text-slate-500">
+                                    @tx.CreatedAt.ToString("yyyy-MM-dd HH:mm")
+                                </td>
+                                <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-2">
+                                        <form asp-action="Approve" asp-route-id="@tx.Id" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer">
+                                                Aprobar
+                                            </button>
+                                        </form>
+                                        <form asp-action="Reject" asp-route-id="@tx.Id" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="px-3 py-1.5 rounded-lg text-xs font-semibold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 transition cursor-pointer">
+                                                Rechazar
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    <!-- Sección 2: Mantenimiento de Métodos de Pago (ie_payment_methods) -->
+    <section id="payment-methods" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h2 class="text-lg font-semibold text-slate-900">Mantenimiento de Métodos de Pago (ie_payment_methods)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Configura métodos de pago, instrucciones de cobro, orden de presentación y disponibilidad en Checkout.
+                </p>
+            </div>
+            @if (isEditingPaymentMethod)
+            {
+                <a asp-action="Index" asp-fragment="payment-methods"
+                   class="text-xs font-semibold text-slate-600 hover:text-slate-900 underline">
+                    Cancelar edición (Nuevo método)
+                </a>
+            }
+        </div>
+
+        <div class="p-6 space-y-6">
+            <form asp-action="SavePaymentMethod" method="post" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+                @Html.AntiForgeryToken()
+                @if (isEditingPaymentMethod)
+                {
+                    <input type="hidden" name="id" value="@pmForm.Id" />
+                }
+
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Código Único</label>
+                        <input type="text" name="code" value="@pmForm.Code" placeholder="BANK_TRANSFER" required
+                               class="w-full rounded-lg border-slate-300 font-mono uppercase text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre Visible</label>
+                        <input type="text" name="name" value="@pmForm.Name" placeholder="Transferencia Bancaria" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Descripción Corta</label>
+                        <input type="text" name="description" value="@pmForm.Description" placeholder="Depósito o transferencia bancaria"
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Orden</label>
+                        <input type="number" name="sortOrder" value="@pmForm.SortOrder" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Instrucciones de Pago</label>
+                    <textarea name="instructions" rows="2" placeholder="Indica cuenta, banco, beneficiario o pasos para reportar el comprobante..."
+                              class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500">@pmForm.Instructions</textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="isEnabled" value="true"
+                               @(isEditingPaymentMethod ? (pmForm.IsEnabled ? "checked" : null) : "checked")
+                               class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                        <span>Habilitado en Checkout</span>
+                    </label>
+
+                    <button type="submit"
+                            class="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer">
+                        @(isEditingPaymentMethod ? "Guardar Cambios del Método" : "+ Guardar Método de Pago")
+                    </button>
+                </div>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Orden</th>
+                            <th class="px-4 py-2.5 text-left">Código / Nombre</th>
+                            <th class="px-4 py-2.5 text-left">Descripción e Instrucciones</th>
+                            <th class="px-4 py-2.5 text-left">Estado</th>
+                            <th class="px-4 py-2.5 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var pm in paymentMethodsList)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 font-mono text-xs text-slate-600">#@pm.SortOrder</td>
+                                <td class="px-4 py-3">
+                                    <div class="font-mono text-xs font-semibold text-slate-500">@pm.Code</div>
+                                    <div class="font-semibold text-slate-900">@pm.Name</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if (!string.IsNullOrWhiteSpace(pm.Description))
+                                    {
+                                        <div class="text-slate-700">@pm.Description</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(pm.Instructions))
+                                    {
+                                        <div class="text-xs text-slate-500 mt-0.5 whitespace-pre-line">@pm.Instructions</div>
+                                    }
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if (pm.IsEnabled)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                                            Habilitado
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                                            Deshabilitado
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a asp-action="Index" asp-route-editPaymentMethodId="@pm.Id" asp-fragment="payment-methods"
+                                           class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition">
+                                            Editar
+                                        </a>
+                                        <form asp-action="TogglePaymentMethod" asp-route-id="@pm.Id" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                                                @(pm.IsEnabled ? "Deshabilitar" : "Habilitar")
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Sección 3: Catálogo de Paquetes de Documentos (ie_document_packs) -->
+    <section id="document-packs" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h2 class="text-lg font-semibold text-slate-900">Catálogo de Paquetes de Documentos (ie_document_packs)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Administra paquetes adicionales de créditos de documentos, precios en USD, orden de presentación y disponibilidad.
+                </p>
+            </div>
+            @if (isEditingDocumentPack)
+            {
+                <a asp-action="Index" asp-fragment="document-packs"
+                   class="text-xs font-semibold text-slate-600 hover:text-slate-900 underline">
+                    Cancelar edición (Nuevo paquete)
+                </a>
+            }
+        </div>
+
+        <div class="p-6 space-y-6">
+            <form asp-action="SaveDocumentPack" method="post" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+                @Html.AntiForgeryToken()
+                @if (isEditingDocumentPack)
+                {
+                    <input type="hidden" name="id" value="@dpForm.Id" />
+                }
+
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Código Único</label>
+                        <input type="text" name="code" value="@dpForm.Code" placeholder="PACK_500" required
+                               class="w-full rounded-lg border-slate-300 font-mono uppercase text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre del Paquete</label>
+                        <input type="text" name="name" value="@dpForm.Name" placeholder="Paquete +500 Documentos" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Créditos (Documentos)</label>
+                        <input type="number" name="documentCredits" min="1" value="@(isEditingDocumentPack? dpForm.DocumentCredits: 300)" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Precio (USD)</label>
+                        <input type="number" name="price" step="0.01" min="0"
+                               value="@(isEditingDocumentPack? dpForm.Price.ToString("0.00", CultureInfo.InvariantCulture) : "20.00")" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Orden</label>
+                        <input type="number" name="sortOrder" value="@dpForm.SortOrder" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="isEnabled" value="true"
+                               @(isEditingDocumentPack ? (dpForm.IsEnabled ? "checked" : null) : "checked")
+                               class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                        <span>Habilitado para compra</span>
+                    </label>
+
+                    <button type="submit"
+                            class="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer">
+                        @(isEditingDocumentPack ? "Guardar Cambios del Paquete" : "+ Guardar Paquete")
+                    </button>
+                </div>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Orden</th>
+                            <th class="px-4 py-2.5 text-left">Código / Nombre</th>
+                            <th class="px-4 py-2.5 text-right">Créditos</th>
+                            <th class="px-4 py-2.5 text-right">Precio (USD)</th>
+                            <th class="px-4 py-2.5 text-left">Estado</th>
+                            <th class="px-4 py-2.5 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var dp in documentPacksList)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 font-mono text-xs text-slate-600">#@dp.SortOrder</td>
+                                <td class="px-4 py-3">
+                                    <div class="font-mono text-xs font-semibold text-slate-500">@dp.Code</div>
+                                    <div class="font-semibold text-slate-900">@dp.Name</div>
+                                </td>
+                                <td class="px-4 py-3 text-right font-mono text-xs font-semibold text-slate-800">
+                                    +@dp.DocumentCredits docs
+                                </td>
+                                <td class="px-4 py-3 text-right font-semibold text-slate-900">
+                                    $@dp.Price.ToString("N2")
+                                </td>
+                                <td class="px-4 py-3">
+                                    @if (dp.IsEnabled)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                                            Habilitado
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                                            Deshabilitado
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a asp-action="Index" asp-route-editDocumentPackId="@dp.Id" asp-fragment="document-packs"
+                                           class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition">
+                                            Editar
+                                        </a>
+                                        <form asp-action="ToggleDocumentPack" asp-route-id="@dp.Id" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                                                @(dp.IsEnabled ? "Deshabilitar" : "Habilitar")
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Sección 4: Definición y Mantenimiento de Modelos de IA (ie_ai_models) -->
+    <section id="ai-models" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h2 class="text-lg font-semibold text-slate-900">Definición y Mantenimiento de Modelos de IA (ie_ai_models)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Configura endpoint, modelo, API Key, temperatura, límite de tokens y prioridad en base de datos sin quemar valores en el código.
+                </p>
+            </div>
+            @if (isEditingModel)
+            {
+                <a asp-action="Index" asp-fragment="ai-models"
+                   class="text-xs font-semibold text-slate-600 hover:text-slate-900 underline">
+                    Cancelar edición (Nuevo modelo)
+                </a>
+            }
+        </div>
+
+        <div class="p-6 space-y-6">
+            <form asp-action="SaveAiModel" method="post" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+                @Html.AntiForgeryToken()
+                @if (isEditingModel)
+                {
+                    <input type="hidden" name="id" value="@formModel.Id" />
+                }
+
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Proveedor</label>
+                        <input type="text" name="provider" value="@(isEditingModel? formModel.Provider: "GROQ")" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Código del Modelo</label>
+                        <input type="text" name="modelCode" value="@formModel.ModelCode" placeholder="qwen/qwen3.8-27b" required
+                               class="w-full rounded-lg border-slate-300 font-mono text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre Visible</label>
+                        <input type="text" name="displayName" value="@formModel.DisplayName" placeholder="Qwen 3.8 27B (Groq Free Default)" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Propósito</label>
+                        <input type="text" name="purpose" value="@(isEditingModel? formModel.Purpose: "INVOICE_EXTRACTION")" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
+                    <div class="md:col-span-3">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Endpoint URL</label>
+                        <input type="text" name="endpointUrl"
+                               value="@(isEditingModel? formModel.EndpointUrl: "https://api.groq.com/openai/v1/chat/completions")" required
+                               class="w-full rounded-lg border-slate-300 font-mono text-xs focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Temperatura (0 - 2)</label>
+                        <input type="number" step="0.05" min="0" max="2" name="temperature"
+                               value="@(isEditingModel? formModel.Temperature.ToString("0.00", CultureInfo.InvariantCulture) : "0.10")" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Max Tokens</label>
+                        <input type="number" min="64" max="65536" name="maxOutputTokens"
+                               value="@(isEditingModel? formModel.MaxOutputTokens: 2000)" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Orden / Prioridad</label>
+                        <input type="number" name="sortOrder"
+                               value="@(isEditingModel? formModel.SortOrder: 1)" required
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">
+                            API Key del Modelo (opcional — vacío usa clave por defecto)
+                        </label>
+                        <input type="password" name="apiKey" autocomplete="off"
+                               placeholder="@(isEditingModel && !string.IsNullOrWhiteSpace(formModel.ApiKey) ? "•••••••• (dejar vacío para conservar actual)" : "gsk_... o dejar vacío para usar clave por defecto")"
+                               class="w-full rounded-lg border-slate-300 font-mono text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                        @if (isEditingModel && !string.IsNullOrWhiteSpace(formModel.ApiKey))
+                        {
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 mt-1 cursor-pointer">
+                                <input type="checkbox" name="clearApiKey" value="true" class="rounded border-slate-300 text-red-600" />
+                                <span>Limpiar API Key específica y usar la clave por defecto</span>
+                            </label>
+                        }
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Notas</label>
+                        <input type="text" name="notes" value="@formModel.Notes" placeholder="Ej. Free Tier por defecto o clave dedicada"
+                               class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <div class="flex items-center gap-6 text-sm text-slate-700">
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" name="isEnabled" value="true"
+                                   @(isEditingModel ? (formModel.IsEnabled ? "checked" : null) : "checked")
+                                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                            <span>Modelo habilitado</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" name="setAsDefault" value="true"
+                                   @(isEditingModel && formModel.IsDefault ? "checked" : null)
+                                   class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                            <span>Establecer como predeterminado</span>
+                        </label>
+                    </div>
+
+                    <button type="submit"
+                            class="px-5 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer">
+                        @(isEditingModel ? "Guardar Cambios del Modelo" : "+ Guardar Modelo de IA")
+                    </button>
+                </div>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Prioridad</th>
+                            <th class="px-4 py-2.5 text-left">Proveedor / Modelo</th>
+                            <th class="px-4 py-2.5 text-left">Nombre / Endpoint / API Key</th>
+                            <th class="px-4 py-2.5 text-center">Temp / Tokens</th>
+                            <th class="px-4 py-2.5 text-left">Estado</th>
+                            <th class="px-4 py-2.5 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var m in aiModels)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 font-mono text-xs text-slate-600">#@m.SortOrder</td>
+                                <td class="px-4 py-3">
+                                    <div class="text-xs font-semibold text-slate-500">@m.Provider (@m.Purpose)</div>
+                                    <div class="font-mono text-xs font-bold text-slate-900">@m.ModelCode</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="font-medium text-slate-900">@m.DisplayName</div>
+                                    <div class="font-mono text-[11px] text-slate-500 truncate max-w-md">@m.EndpointUrl</div>
+                                    <div class="text-xs text-slate-500 mt-0.5">
+                                        API Key: @(string.IsNullOrWhiteSpace(m.ApiKey) ? "Por defecto (Free Tier)" : $"Configurada (••••{m.ApiKey[^Math.Min(4, m.ApiKey.Length)..]})")
+                                        @(string.IsNullOrWhiteSpace(m.Notes) ? "" : $" · {m.Notes}")
+                                    </div>
+                                </td>
+                                <td class="px-4 py-3 text-center text-xs text-slate-700">
+                                    T: @m.Temperature.ToString("0.00") · Max: @m.MaxOutputTokens
+                                </td>
+                                <td class="px-4 py-3 space-x-1">
+                                    @if (m.IsDefault)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                                            Predeterminado
+                                        </span>
+                                    }
+                                    @if (m.IsEnabled)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">
+                                            Activo
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                                            Inactivo
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <a asp-action="Index" asp-route-editModelId="@m.Id" asp-fragment="ai-models"
+                                           class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition">
+                                            Editar
+                                        </a>
+                                        @if (m.IsEnabled && !m.IsDefault)
+                                        {
+                                            <form asp-action="SetDefaultAiModel" asp-route-id="@m.Id" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit"
+                                                        class="px-2.5 py-1 rounded-lg text-xs font-medium border border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer">
+                                                    Usar por defecto
+                                                </button>
+                                            </form>
+                                        }
+                                        <form asp-action="ToggleAiModel" asp-route-id="@m.Id" method="post" class="inline">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                                                @(m.IsEnabled ? "Desactivar" : "Activar")
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Sección 5: Administración dinámica de SuperAdmins -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200">
+            <h2 class="text-lg font-semibold text-slate-900">Administradores Generales (ie_super_admins)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+                Agrega, cambia o activa/desactiva correos o cuentas madre autorizadas para aprobar pagos.
+            </p>
+        </div>
+
+        <div class="p-6 space-y-6">
+            <form asp-action="AddSuperAdmin" method="post" class="grid grid-cols-1 md:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                @Html.AntiForgeryToken()
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
+                    <input type="email" name="email" placeholder="admin@empresa.com"
+                           class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Account ID (opcional)</label>
+                    <input type="number" name="accountId" min="1" placeholder="Ej. 1"
+                           class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre completo</label>
+                    <input type="text" name="fullName" placeholder="Nombre del admin"
+                           class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Notas</label>
+                    <input type="text" name="notes" placeholder="Ej. Respaldo o socio"
+                           class="w-full rounded-lg border-slate-300 text-sm focus:border-emerald-500 focus:ring-emerald-500" />
+                </div>
+                <div class="flex items-end">
+                    <button type="submit"
+                            class="w-full px-4 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer">
+                        + Agregar SuperAdmin
+                    </button>
+                </div>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">ID</th>
+                            <th class="px-4 py-2.5 text-left">Correo</th>
+                            <th class="px-4 py-2.5 text-left">Account ID</th>
+                            <th class="px-4 py-2.5 text-left">Nombre</th>
+                            <th class="px-4 py-2.5 text-left">Estado</th>
+                            <th class="px-4 py-2.5 text-right">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var sa in superAdmins)
+                        {
+                            <tr>
+                                <td class="px-4 py-2.5 font-mono text-xs text-slate-500">@sa.Id</td>
+                                <td class="px-4 py-2.5 font-medium text-slate-900">@(sa.Email ?? "-")</td>
+                                <td class="px-4 py-2.5 text-slate-700">@(sa.AccountId?.ToString() ?? "-")</td>
+                                <td class="px-4 py-2.5 text-slate-700">@(sa.FullName ?? "-")</td>
+                                <td class="px-4 py-2.5">
+                                    @if (sa.IsActive)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                                            Activo
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                                            Inactivo
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-4 py-2.5 text-right">
+                                    <form asp-action="ToggleSuperAdmin" asp-route-id="@sa.Id" method="post" class="inline">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit"
+                                                class="px-3 py-1 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                                            @(sa.IsActive ? "Desactivar" : "Activar")
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+</div>

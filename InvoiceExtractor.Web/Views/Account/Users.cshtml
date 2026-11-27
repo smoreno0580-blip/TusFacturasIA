@@ -1,0 +1,89 @@
+﻿@model IEnumerable<InvoiceExtractor.Core.Entities.User>
+@using InvoiceExtractor.Core.Entities
+@{
+    ViewData["Title"] = "Usuarios de la Cuenta Madre";
+    var successMsg = TempData["SuccessMessage"] as string;
+}
+
+<div class="max-w-5xl mx-auto py-8 px-4 space-y-6">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Usuarios de la Cuenta Madre</h1>
+        <p class="text-sm text-slate-600 mt-1">
+            Crea y administra los usuarios que operan bajo tu cuenta madre. El rol <strong>User</strong> solo puede cargar lotes/facturas y generar informes.
+        </p>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(successMsg))
+    {
+        <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-800">
+            @successMsg
+        </div>
+    }
+
+    <div asp-validation-summary="ModelOnly" class="rounded-lg bg-red-50 border border-red-200 p-4 text-sm text-red-700"></div>
+
+    <form asp-action="CreateUser" asp-controller="Account" method="post"
+          class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        @Html.AntiForgeryToken()
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre completo</label>
+            <input type="text" name="FullName" required placeholder="Nombre del usuario"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
+            <input type="email" name="Email" required placeholder="usuario@empresa.com"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña inicial</label>
+            <input type="password" name="Password" required minlength="6"
+                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+
+        <div class="flex items-end gap-2">
+            <div class="flex-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Rol</label>
+                <select name="Role" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="@UserRoles.User" selected>User (Operativo)</option>
+                    <option value="@UserRoles.Admin">Admin</option>
+                </select>
+            </div>
+            <button type="submit"
+                    class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold whitespace-nowrap">
+                + Agregar
+            </button>
+        </div>
+    </form>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                <tr>
+                    <th class="px-6 py-3">Nombre</th>
+                    <th class="px-6 py-3">Correo</th>
+                    <th class="px-6 py-3">Rol</th>
+                    <th class="px-6 py-3">Estado</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+                @foreach (var u in Model)
+                {
+                    <tr>
+                        <td class="px-6 py-3.5 font-medium text-slate-900">@u.FullName</td>
+                        <td class="px-6 py-3.5 text-slate-600">@u.Email</td>
+                        <td class="px-6 py-3.5">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(u.Role == UserRoles.Admin ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700")">
+                                @u.Role
+                            </span>
+                        </td>
+                        <td class="px-6 py-3.5 text-slate-600">@(u.IsActive ? "Activo" : "Inactivo")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

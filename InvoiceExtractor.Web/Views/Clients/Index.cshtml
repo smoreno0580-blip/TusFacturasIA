@@ -1,0 +1,318 @@
+﻿@using InvoiceExtractor.Core.Entities
+@model List<Client>
+@{
+    ViewData["Title"] = "Clientes Contables";
+    var search = ViewBag.Search as string;
+    var activeCount = Model.Count(c => c.IsActive);
+    var totalBatches = Model.Sum(c => c.Batches?.Count ?? 0);
+}
+
+<div class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+    <!-- Encabezado -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Segregación por Cliente
+            </span>
+            <h1 class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">
+                Clientes de la Cuenta
+            </h1>
+            <p class="text-sm text-slate-600 mt-1">
+                Registra y administra las empresas o clientes a los que llevas contabilidad para organizar lotes, hallazgos y reportes.
+            </p>
+        </div>
+
+        <div class="flex items-center gap-3 text-xs sm:text-sm">
+            <div class="px-3.5 py-2 rounded-xl bg-white border border-slate-200">
+                <span class="text-slate-500">Activos:</span>
+                <strong class="text-emerald-700 ml-1">@activeCount</strong>
+            </div>
+            <div class="px-3.5 py-2 rounded-xl bg-white border border-slate-200">
+                <span class="text-slate-500">Lotes asociados:</span>
+                <strong class="text-slate-900 ml-1">@totalBatches</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mensajes TempData -->
+    @if (TempData["SuccessMessage"] is string successMsg && !string.IsNullOrWhiteSpace(successMsg))
+    {
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900 font-medium">
+            @successMsg
+        </div>
+    }
+    @if (TempData["ErrorMessage"] is string errorMsg && !string.IsNullOrWhiteSpace(errorMsg))
+    {
+        <div class="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-900 font-medium">
+            @errorMsg
+        </div>
+    }
+
+    <!-- Formulario para crear nuevo cliente -->
+    <form asp-controller="Clients" asp-action="Create" method="post"
+          class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+        @Html.AntiForgeryToken()
+
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">Nuevo cliente</h2>
+            <span class="text-xs text-slate-500">Los lotes futuros se podrán vincular a este cliente</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Nombre / Razón social *
+                </label>
+                <input type="text" name="Name" required maxlength="200"
+                       placeholder="Ej. Distribuidora El Sol S.A."
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    RUC / NIT / Identificación
+                </label>
+                <input type="text" name="TaxId" maxlength="60"
+                       placeholder="Ej. 155678901-2-2024"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Correo de contacto
+                </label>
+                <input type="email" name="ContactEmail" maxlength="150"
+                       placeholder="contabilidad@cliente.com"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Teléfono
+                </label>
+                <input type="text" name="Phone" maxlength="50"
+                       placeholder="Ej. +507 6000-0000"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div class="flex-1">
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Notas contables / observaciones
+                </label>
+                <input type="text" name="Notes" maxlength="500"
+                       placeholder="Ej. Cierre mensual día 5, revisar retenciones o proveedores locales..."
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <button type="submit"
+                    class="shrink-0 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+                + Agregar cliente
+            </button>
+        </div>
+    </form>
+
+    <!-- Buscador -->
+    <form asp-controller="Clients" asp-action="Index" method="get"
+          class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-3">
+        <input type="text" name="search" value="@search"
+               placeholder="Buscar por nombre, RUC/NIT o correo..."
+               class="flex-1 min-w-[220px] rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+        <button type="submit"
+                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition cursor-pointer">
+            Buscar
+        </button>
+        @if (!string.IsNullOrWhiteSpace(search))
+        {
+            <a asp-controller="Clients" asp-action="Index"
+               class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium transition">
+                Limpiar
+            </a>
+        }
+    </form>
+
+    <!-- Listado de clientes -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">Clientes registrados</h2>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                @Model.Count cliente(s)
+            </span>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <div class="p-8 text-center text-sm text-slate-600">
+                Aún no hay clientes registrados con este criterio. Crea el primero arriba para empezar a segregar lotes.
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                        <tr>
+                            <th class="px-5 py-3">Cliente</th>
+                            <th class="px-5 py-3">RUC / NIT</th>
+                            <th class="px-5 py-3">Contacto</th>
+                            <th class="px-5 py-3 text-center">Lotes</th>
+                            <th class="px-5 py-3 text-center">Estado</th>
+                            <th class="px-5 py-3 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var client in Model)
+                        {
+                            var batchCount = client.Batches?.Count ?? 0;
+                            <tr class="hover:bg-slate-50/70 align-top">
+                                <td class="px-5 py-3.5">
+                                    <div class="font-bold text-slate-900">@client.Name</div>
+                                    @if (!string.IsNullOrWhiteSpace(client.Notes))
+                                    {
+                                        <div class="text-xs text-slate-500 mt-0.5 max-w-md">@client.Notes</div>
+                                    }
+                                </td>
+                                <td class="px-5 py-3.5 font-mono text-xs text-slate-700 whitespace-nowrap">
+                                    @(client.TaxId ?? "—")
+                                </td>
+                                <td class="px-5 py-3.5 text-xs text-slate-600">
+                                    @if (!string.IsNullOrWhiteSpace(client.ContactEmail))
+                                    {
+                                        <div>@client.ContactEmail</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(client.Phone))
+                                    {
+                                        <div class="text-slate-500">@client.Phone</div>
+                                    }
+                                    @if (string.IsNullOrWhiteSpace(client.ContactEmail) && string.IsNullOrWhiteSpace(client.Phone))
+                                    {
+                                        <span>—</span>
+                                    }
+                                </td>
+                                <td class="px-5 py-3.5 text-center whitespace-nowrap">
+                                    <a asp-controller="BatchInvoices" asp-action="Index" asp-route-clientId="@client.Id"
+                                       class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-800 text-xs font-semibold transition">
+                                        @batchCount lote(s)
+                                    </a>
+                                </td>
+                                <td class="px-5 py-3.5 text-center whitespace-nowrap">
+                                    @if (client.IsActive)
+                                    {
+                                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                                            Activo
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">
+                                            Inactivo
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
+                                    <button type="button"
+                                            onclick="openEditClientModal(@client.Id, '@Html.Raw(client.Name.Replace("'", "\\'"))', '@Html.Raw((client.TaxId ?? "").Replace("'", "\\'"))', '@Html.Raw((client.ContactEmail ?? "").Replace("'", "\\'"))', '@Html.Raw((client.Phone ?? "").Replace("'", "\\'"))', '@Html.Raw((client.Notes ?? "").Replace("'", "\\'"))')"
+                                            class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                                        Editar
+                                    </button>
+
+                                    <form asp-controller="Clients" asp-action="ToggleActive" asp-route-id="@client.Id"
+                                          method="post" class="inline m-0">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit"
+                                                class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-900 text-slate-600 text-xs font-semibold transition cursor-pointer">
+                                            @(client.IsActive ? "Desactivar" : "Activar")
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal de Edición de Cliente -->
+<div id="editClientModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-base font-bold text-slate-900">Editar cliente</h3>
+            <button type="button" onclick="closeEditClientModal()" class="text-slate-400 hover:text-slate-700 text-sm font-bold">
+                ✕
+            </button>
+        </div>
+
+        <form id="editClientForm" asp-controller="Clients" asp-action="Edit" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editClientId" name="id" />
+
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nombre / Razón social *</label>
+                <input type="text" id="editClientName" name="Name" required maxlength="200"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">RUC / NIT</label>
+                    <input type="text" id="editClientTaxId" name="TaxId" maxlength="60"
+                           class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Teléfono</label>
+                    <input type="text" id="editClientPhone" name="Phone" maxlength="50"
+                           class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Correo de contacto</label>
+                <input type="email" id="editClientEmail" name="ContactEmail" maxlength="150"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Notas contables</label>
+                <input type="text" id="editClientNotes" name="Notes" maxlength="500"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div class="flex justify-end gap-2.5 pt-2">
+                <button type="button" onclick="closeEditClientModal()"
+                        class="px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer">
+                    Guardar cambios
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openEditClientModal(id, name, taxId, email, phone, notes) {
+            document.getElementById('editClientId').value = id;
+            document.getElementById('editClientName').value = name || '';
+            document.getElementById('editClientTaxId').value = taxId || '';
+            document.getElementById('editClientEmail').value = email || '';
+            document.getElementById('editClientPhone').value = phone || '';
+            document.getElementById('editClientNotes').value = notes || '';
+
+            const modal = document.getElementById('editClientModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEditClientModal() {
+            const modal = document.getElementById('editClientModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
+}

@@ -1,0 +1,58 @@
+﻿@model InvoiceExtractor.Core.DTOs.LoginDto
+@{
+    ViewData["Title"] = "Iniciar Sesión";
+    var returnUrl = ViewData["ReturnUrl"] as string;
+}
+
+<div class="max-w-md mx-auto py-12 px-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Iniciar Sesión</h1>
+            <p class="text-sm text-slate-600 mt-1">
+                Accede a tu espacio de trabajo segregado por cuenta madre.
+            </p>
+        </div>
+
+        <div asp-validation-summary="ModelOnly" class="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700"></div>
+
+        <form asp-action="Login" asp-controller="Account" asp-route-returnUrl="@returnUrl" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+
+            <div>
+                <label asp-for="Email" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Correo electrónico
+                </label>
+                <input asp-for="Email" type="email"
+                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+                <span asp-validation-for="Email" class="text-xs text-red-600"></span>
+            </div>
+
+            <div>
+                <label asp-for="Password" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Contraseña
+                </label>
+                <input asp-for="Password" type="password"
+                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+                <span asp-validation-for="Password" class="text-xs text-red-600"></span>
+            </div>
+
+            <button type="submit"
+                    class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                Entrar
+            </button>
+        </form>
+
+        <p class="text-center text-xs text-slate-600 pt-2">
+            ¿Quieres registrar una nueva empresa o cuenta madre?
+            <a asp-action="Register" class="text-emerald-700 font-semibold hover:underline">Crear cuenta madre</a>
+        </p>
+
+        <div class="pt-3 border-t border-slate-100 text-center">
+            <a asp-controller="Home" asp-action="Index"
+               class="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition">
+                <span>&larr;</span>
+                <span>Volver a la página principal</span>
+            </a>
+        </div>
+    </div>
+</div>

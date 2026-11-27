@@ -1,0 +1,55 @@
+﻿@using InvoiceExtractor.Core.DTOs
+@{
+    var observations = ViewBag.BatchObservations as List<BatchObservationDto> ?? new List<BatchObservationDto>();
+}
+
+<section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-6">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+            <h2 class="text-base font-bold text-slate-900">Observaciones e Incongruencias del Lote</h2>
+            <p class="text-xs text-slate-500">Números de factura duplicados, diferencias de cálculo y campos faltantes detectados al procesar.</p>
+        </div>
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+            @observations.Count hallazgo(s)
+        </span>
+    </div>
+
+    @if (!observations.Any())
+    {
+        <div class="p-6 text-sm text-emerald-700 bg-emerald-50/40">
+            No se detectaron duplicados ni incongruencias en las facturas de este lote.
+        </div>
+    }
+    else
+    {
+        <div class="divide-y divide-slate-200">
+            @foreach (var obs in observations)
+            {
+                var badgeClass = obs.Severity switch
+                {
+                    "ERROR" => "bg-red-100 text-red-800",
+                    "INFO" => "bg-sky-100 text-sky-800",
+                    _ => "bg-amber-100 text-amber-800"
+                };
+
+                <div class="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2 py-0.5 rounded text-xs font-semibold @badgeClass">@obs.Severity</span>
+                            <span class="font-mono text-xs font-semibold text-slate-700">@obs.Code</span>
+                            @if (!string.IsNullOrWhiteSpace(obs.InvoiceNumber))
+                            {
+                                <span class="text-xs font-semibold text-slate-900">Factura: @obs.InvoiceNumber</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(obs.FileName))
+                            {
+                                <span class="text-xs text-slate-500">Archivo: @obs.FileName</span>
+                            }
+                        </div>
+                        <p class="text-sm text-slate-800">@obs.Message</p>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>

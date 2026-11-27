@@ -1,0 +1,139 @@
+﻿@model InvoiceExtractor.Core.DTOs.AdminBatchCostReportDto
+@{
+    ViewData["Title"] = "Costos de Lotes — Administración";
+}
+
+<div class="max-w-6xl mx-auto py-8 px-4 space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Costos de Lotes (SuperAdmin)</h1>
+            <p class="text-sm text-slate-600 mt-1">
+                Consulta de costos estimados y reales por cuenta madre y fecha de lote.
+            </p>
+        </div>
+
+        <a asp-controller="AdminBilling" asp-action="Index"
+           class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 text-sm font-medium">
+            Volver a Administración
+        </a>
+    </div>
+
+    <form method="get" class="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Cuenta madre</label>
+            <select name="accountId" class="w-full rounded-lg border-slate-300 text-sm">
+                <option value="">Todas las cuentas</option>
+                @foreach (var acc in Model.Accounts)
+                {
+                    <option value="@acc.Id" selected="@(Model.SelectedAccountId == acc.Id)">
+                        @acc.Name
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Desde (Fecha lote)</label>
+            <input type="date" name="fromDate"
+                   value="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                   class="w-full rounded-lg border-slate-300 text-sm" />
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Hasta (Fecha lote)</label>
+            <input type="date" name="toDate"
+                   value="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                   class="w-full rounded-lg border-slate-300 text-sm" />
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button type="submit"
+                    class="w-full px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                Filtrar
+            </button>
+            <a asp-action="BatchCosts"
+               class="px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium">
+                Limpiar
+            </a>
+        </div>
+    </form>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs uppercase tracking-wider text-slate-500 font-semibold">Total archivos</div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">@Model.TotalFiles</div>
+            <div class="text-xs text-slate-500 mt-0.5">@Model.TotalBatches lote(s)</div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-emerald-200 p-4">
+            <div class="text-xs uppercase tracking-wider text-emerald-700 font-semibold">Procesadas con éxito</div>
+            <div class="text-2xl font-bold text-emerald-700 mt-1">@Model.TotalSuccess</div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-amber-200 p-4">
+            <div class="text-xs uppercase tracking-wider text-amber-700 font-semibold">Excepciones / No leídas</div>
+            <div class="text-2xl font-bold text-amber-700 mt-1">@Model.TotalFailed</div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <div class="text-xs uppercase tracking-wider text-slate-500 font-semibold">Costo lotes (USD)</div>
+            <div class="text-lg font-bold text-slate-900 mt-1">
+                Est: $@Model.TotalEstimatedCostUsd.ToString("0.0000")
+            </div>
+            <div class="text-xs text-slate-600 mt-0.5">
+                Real: <strong>$@Model.TotalActualCostUsd.ToString("0.0000")</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">Lotes registrados</h2>
+            <span class="text-xs text-slate-500">@Model.Batches.Count lote(s)</span>
+        </div>
+
+        @if (!Model.Batches.Any())
+        {
+            <div class="p-6 text-sm text-slate-600">
+                No se encontraron lotes con los filtros seleccionados.
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                        <tr>
+                            <th class="px-4 py-3">Lote</th>
+                            <th class="px-4 py-3">Cuenta madre</th>
+                            <th class="px-4 py-3">Cliente / Carpeta</th>
+                            <th class="px-4 py-3">Fecha lote</th>
+                            <th class="px-4 py-3 text-right">Archivos</th>
+                            <th class="px-4 py-3 text-right">Est. (USD)</th>
+                            <th class="px-4 py-3 text-right">Real (USD)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var b in Model.Batches)
+                        {
+                            <tr>
+                                <td class="px-4 py-3 font-semibold text-slate-900">#@b.BatchId</td>
+                                <td class="px-4 py-3 text-slate-800">@b.AccountName</td>
+                                <td class="px-4 py-3 text-slate-700">
+                                    <div class="font-medium text-slate-900">@b.ClientName</div>
+                                    <div class="text-xs text-slate-500">@b.FolderName</div>
+                                </td>
+                                <td class="px-4 py-3 text-slate-700">@b.BatchDate.ToString("yyyy-MM-dd")</td>
+                                <td class="px-4 py-3 text-right text-slate-800">
+                                    @b.TotalFiles <span class="text-xs text-slate-500">(@b.SuccessCount ok / @b.FailedCount err)</span>
+                                </td>
+                                <td class="px-4 py-3 text-right font-medium text-slate-900">$@b.EstimatedCostUsd.ToString("0.0000")</td>
+                                <td class="px-4 py-3 text-right font-medium text-slate-900">$@b.ActualCostUsd.ToString("0.0000")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

@@ -1,0 +1,638 @@
+﻿@model InvoiceExtractor.Core.Entities.InvoiceBatch
+@using System.Text
+@{
+    ViewData["Title"] = $"Detalle Lote #{Model.Id}";
+    var observationsCount = ViewBag.BatchObservations is System.Collections.ICollection col
+        ? col.Count
+        : (ViewBag.ObservationsCount is int cnt ? cnt : 0);
+
+    var invoicesList = Model.Invoices.OrderBy(i => i.Id).ToList();
+    var exceptionsList = Model.Exceptions.OrderBy(e => e.Id).ToList();
+
+    var totalSubtotal = invoicesList.Sum(i => i.Subtotal);
+    var totalTax = invoicesList.Sum(i => i.TaxAmount);
+    var totalAmount = invoicesList.Sum(i => i.TotalAmount);
+    var primaryCurrency = invoicesList
+        .Select(i => i.Currency?.Trim())
+        .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c)) ?? "USD";
+
+    var hasPendingItems = observationsCount > 0 || exceptionsList.Count > 0;
+
+    var topSuppliers = invoicesList
+        .Where(i => !string.IsNullOrWhiteSpace(i.SupplierName))
+        .GroupBy(i => i.SupplierName!.Trim())
+        .Select(g => new { Supplier = g.Key, Count = g.Count(), Amount = g.Sum(x => x.TotalAmount) })
+        .OrderByDescending(x => x.Amount)
+        .Take(3)
+        .ToList();
+
+    var emailBuilder = new StringBuilder();
+    emailBuilder.AppendLine($"Asunto: Resumen de procesamiento de facturas – {Model.ClientName} (Lote #{Model.Id})");
+    emailBuilder.AppendLine();
+    emailBuilder.AppendLine($"Estimado/a {Model.ClientName},");
+    emailBuilder.AppendLine();
+    emailBuilder.AppendLine($"Le compartimos el resumen del procesamiento realizado para el lote #{Model.Id} (carpeta \"{Model.FolderName}\", fecha de lote: {Model.BatchDate:dd/MM/yyyy}):");
+    emailBuilder.AppendLine();
+    emailBuilder.AppendLine($"• Documentos cargados / procesados: {Model.TotalFiles} (Exitosas: {Model.SuccessCount} / Excepciones: {Model.FailedCount})");
+    emailBuilder.AppendLine($"• Subtotal acumulado: {primaryCurrency} {totalSubtotal:N2}");
+    emailBuilder.AppendLine($"• Impuestos acumulados: {primaryCurrency} {totalTax:N2}");
+    emailBuilder.AppendLine($"• Monto total extraído: {primaryCurrency} {totalAmount:N2}");
+    emailBuilder.AppendLine($"• Observaciones / alertas detectadas: {observationsCount}");
+
+    if (topSuppliers.Count > 0)
+    {
+        emailBuilder.AppendLine("• Principales proveedores del lote:");
+        foreach (var sup in topSuppliers)
+        {
+            emailBuilder.AppendLine($"  - {sup.Supplier}: {sup.Count} factura(s) ({primaryCurrency} {sup.Amount:N2})");
+        }
+    }
+
+    if (observationsCount > 0 || exceptionsList.Count > 0)
+    {
+        emailBuilder.AppendLine();
+        emailBuilder.AppendLine("Puntos a revisar:");
+        if (observationsCount > 0)
+        {
+            emailBuilder.AppendLine($"- Se registraron {observationsCount} observación(es) en la auditoría automática (posibles duplicados, cuadre de montos, fechas o campos a verificar).");
+        }
+        if (exceptionsList.Count > 0)
+        {
+            emailBuilder.AppendLine($"- Se reportaron {exceptionsList.Count} excepción(es) durante la lectura de archivos.");
+        }
+    }
+    else
+    {
+        emailBuilder.AppendLine();
+        emailBuilder.AppendLine("No se detectaron observaciones ni excepciones críticas en los documentos procesados de este lote.");
+    }
+
+    emailBuilder.AppendLine();
+    emailBuilder.AppendLine("El detalle completo de facturas y observaciones está disponible en el informe exportado a Excel.");
+    emailBuilder.AppendLine();
+    emailBuilder.AppendLine("Saludos cordiales,");
+    emailBuilder.AppendLine("Equipo Contable / Administrativo");
+
+    var clientEmailText = emailBuilder.ToString().Trim();
+}
+
+<div class="max-w-6xl mx-auto py-8 px-4 space-y-6">
+    @if (TempData["SuccessMessage"] is string okMsg && !string.IsNullOrWhiteSpace(okMsg))
+    {
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+            @okMsg
+        </div>
+    }
+
+    @if (TempData["ErrorMessage"] is string errMsg && !string.IsNullOrWhiteSpace(errMsg))
+    {
+        <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+            @errMsg
+        </div>
+    }
+
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-2xl font-bold text-slate-900">
+                    Lote #@Model.Id — @Model.ClientName
+                </h1>
+                @if (hasPendingItems)
+                {
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900">
+                        Revisión pendiente (@(observationsCount + exceptionsList.Count))
+                    </span>
+                }
+                else
+                {
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                        Listo para cierre / exportación
+                    </span>
+                }
+            </div>
+            <p class="text-sm text-slate-600 mt-1">
+                Fecha lote: <strong>@Model.BatchDate.ToString("yyyy-MM-dd")</strong> ·
+                Carpeta: <strong>@Model.FolderName</strong> ·
+                Exitosas: <strong>@Model.SuccessCount</strong> / Excepciones: <strong>@Model.FailedCount</strong>
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+            <a asp-action="Observations" asp-route-id="@Model.Id"
+               class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border @(observationsCount > 0 ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50") text-sm font-semibold transition">
+                <span>Observaciones</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold @(observationsCount > 0 ? "bg-amber-200 text-amber-950" : "bg-slate-100 text-slate-700")">
+                    @observationsCount
+                </span>
+            </a>
+            <a asp-action="ExportBatchExcel" asp-route-id="@Model.Id"
+               class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                Exportar Excel
+            </a>
+            <a asp-action="Index"
+               class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 text-sm font-medium">
+                Volver a lotes
+            </a>
+        </div>
+    </div>
+
+    <!-- Análisis del cliente y resumen financiero del lote -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-4">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Análisis del Cliente</span>
+                <h2 class="text-base font-bold text-slate-900 mt-0.5">Resumen de procesamiento para @Model.ClientName</h2>
+            </div>
+            <div class="text-xs text-slate-500">
+                Moneda principal: <strong class="text-slate-800">@primaryCurrency</strong>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+                <div class="text-xs font-medium text-slate-500">Subtotal acumulado</div>
+                <div class="text-xl font-extrabold text-slate-900 mt-1">@totalSubtotal.ToString("N2") <span class="text-xs font-semibold text-slate-500">@primaryCurrency</span></div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+                <div class="text-xs font-medium text-slate-500">Impuestos acumulados</div>
+                <div class="text-xl font-extrabold text-slate-900 mt-1">@totalTax.ToString("N2") <span class="text-xs font-semibold text-slate-500">@primaryCurrency</span></div>
+            </div>
+
+            <div class="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-4">
+                <div class="text-xs font-medium text-emerald-800">Monto total extraído</div>
+                <div class="text-xl font-extrabold text-emerald-900 mt-1">@totalAmount.ToString("N2") <span class="text-xs font-semibold text-emerald-700">@primaryCurrency</span></div>
+            </div>
+
+            <div class="rounded-xl @(observationsCount > 0 ? "bg-amber-50/80 border-amber-200/90" : "bg-slate-50 border-slate-200/80") border p-4">
+                <div class="text-xs font-medium @(observationsCount > 0 ? "text-amber-800" : "text-slate-500")">Observaciones / Alertas</div>
+                <div class="text-xl font-extrabold @(observationsCount > 0 ? "text-amber-900" : "text-slate-900") mt-1">@observationsCount</div>
+            </div>
+        </div>
+
+        @if (topSuppliers.Count > 0)
+        {
+            <div class="pt-1">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Principales proveedores en este lote</div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    @foreach (var sup in topSuppliers)
+                    {
+                        <div class="rounded-xl border border-slate-200/80 bg-white px-4 py-3 flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-sm font-semibold text-slate-900 truncate">@sup.Supplier</div>
+                                <div class="text-xs text-slate-500">@sup.Count factura(s)</div>
+                            </div>
+                            <div class="text-sm font-bold text-emerald-700 shrink-0">
+                                @sup.Amount.ToString("N2") @primaryCurrency
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Borrador de correo para enviar al cliente -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Comunicación con el Cliente</span>
+                <h2 class="text-base font-bold text-slate-900 mt-0.5">Texto listo para enviar por correo a @Model.ClientName</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Copia este resumen con un clic y pégalo en tu correo para informar el resultado del procesamiento.</p>
+            </div>
+
+            <button type="button"
+                    id="copyClientEmailBtn"
+                    onclick="copyClientEmailText()"
+                    class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition shrink-0">
+                Copiar correo
+            </button>
+        </div>
+
+        <textarea id="clientEmailBody"
+                  rows="14"
+                  readonly
+                  class="w-full rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:text-sm text-slate-800 font-mono leading-relaxed focus:outline-none">@clientEmailText</textarea>
+
+        <div id="copyFeedback" class="hidden text-xs font-semibold text-emerald-700">
+            ✓ Resumen de correo copiado al portapapeles.
+        </div>
+    </div>
+
+    <!-- Excepciones del lote con reintento y descarte -->
+    @if (exceptionsList.Any())
+    {
+        <div class="bg-white rounded-xl border border-amber-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-amber-900">Excepciones del lote (@exceptionsList.Count)</h2>
+                    <p class="text-xs text-amber-800 mt-0.5">
+                        Adjunta un archivo corregido o más legible para reintentar su extracción, o descarta la excepción si ya fue atendida.
+                    </p>
+                </div>
+            </div>
+            <div class="divide-y divide-slate-200">
+                @foreach (var ex in exceptionsList)
+                {
+                    <div class="p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                        <div class="space-y-1 min-w-0">
+                            <div class="font-semibold text-sm text-slate-900">@ex.FileName</div>
+                            <div class="text-xs text-amber-800">@ex.Reason</div>
+                        </div>
+
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+                            <form asp-action="RetryException" method="post" enctype="multipart/form-data"
+                                  data-processing-overlay="true"
+                                  data-processing-title="Reintentando extracción..."
+                                  data-processing-subtitle="Analizando el documento de reemplazo y actualizando el lote."
+                                  class="flex flex-wrap items-center gap-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="batchId" value="@Model.Id" />
+                                <input type="hidden" name="exceptionId" value="@ex.Id" />
+                                <input type="file" name="replacementFile" accept=".pdf,.png,.jpg,.jpeg,.webp" required
+                                       class="block w-52 text-xs text-slate-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-100 file:text-amber-900 hover:file:bg-amber-200 cursor-pointer" />
+                                <button type="submit"
+                                        class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                                    Reintentar
+                                </button>
+                            </form>
+
+                            <form asp-action="DismissException" method="post"
+                                  onsubmit="return confirm('¿Descartar esta excepción del lote?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="batchId" value="@Model.Id" />
+                                <input type="hidden" name="exceptionId" value="@ex.Id" />
+                                <button type="submit"
+                                        class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+                                    Descartar
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Facturas extraídas / registradas con edición rápida, eliminación e ingreso manual -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-base font-bold text-slate-900">Facturas del lote (@invoicesList.Count)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Puedes corregir cualquier campo, eliminar registros erróneos o ingresar facturas físicas en papel.</p>
+            </div>
+            <button type="button"
+                    onclick="openManualInvoiceModal()"
+                    class="inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer">
+                + Factura manual
+            </button>
+        </div>
+
+        @if (!invoicesList.Any())
+        {
+            <div class="p-6 text-sm text-slate-500">No hay facturas registradas en este lote todavía.</div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                        <tr>
+                            <th class="px-5 py-3">Archivo / Origen</th>
+                            <th class="px-5 py-3">Proveedor</th>
+                            <th class="px-5 py-3">N° Factura</th>
+                            <th class="px-5 py-3">Emisión</th>
+                            <th class="px-5 py-3 text-right">Subtotal</th>
+                            <th class="px-5 py-3 text-right">Impuesto</th>
+                            <th class="px-5 py-3 text-right">Total</th>
+                            <th class="px-5 py-3 text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var inv in invoicesList)
+                        {
+                            var editorId = $"edit-inv-{inv.Id}";
+                            <tr>
+                                <td class="px-5 py-3 font-medium text-slate-900">@inv.OriginalFileName</td>
+                                <td class="px-5 py-3 text-slate-800">
+                                    <div>@inv.SupplierName</div>
+                                    @if (!string.IsNullOrWhiteSpace(inv.SupplierTaxId))
+                                    {
+                                        <div class="text-xs font-mono text-slate-500">@inv.SupplierTaxId</div>
+                                    }
+                                </td>
+                                <td class="px-5 py-3 text-slate-700">@inv.InvoiceNumber</td>
+                                <td class="px-5 py-3 text-slate-600">@inv.IssueDate.ToString("yyyy-MM-dd")</td>
+                                <td class="px-5 py-3 text-right text-slate-700">@inv.Subtotal.ToString("N2")</td>
+                                <td class="px-5 py-3 text-right text-slate-700">@inv.TaxAmount.ToString("N2")</td>
+                                <td class="px-5 py-3 text-right font-semibold text-emerald-700">@inv.TotalAmount.ToString("N2") @inv.Currency</td>
+                                <td class="px-5 py-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <button type="button"
+                                                onclick="toggleInvoiceEditor('@editorId')"
+                                                class="px-3 py-1 rounded-lg border border-slate-300 hover:border-emerald-600 hover:text-emerald-700 text-xs font-semibold text-slate-700 transition cursor-pointer">
+                                            Editar
+                                        </button>
+                                        <form asp-action="DeleteInvoice" method="post" class="inline"
+                                              onsubmit="return confirm('¿Eliminar esta factura del lote? Esta acción ajustará los totales del lote.');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="batchId" value="@Model.Id" />
+                                            <input type="hidden" name="invoiceId" value="@inv.Id" />
+                                            <button type="submit"
+                                                    class="px-2.5 py-1 rounded-lg border border-red-200 hover:bg-red-50 text-red-700 text-xs font-semibold transition cursor-pointer">
+                                                Eliminar
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr id="@editorId" class="hidden bg-slate-50/80">
+                                <td colspan="8" class="px-5 py-4">
+                                    <form asp-action="UpdateInvoice" method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="batchId" value="@Model.Id" />
+                                        <input type="hidden" name="invoiceId" value="@inv.Id" />
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Proveedor</label>
+                                            <input type="text" name="supplierName" value="@inv.SupplierName"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900" />
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">RUC / NIT / ID Fiscal</label>
+                                            <input type="text" name="supplierTaxId" value="@inv.SupplierTaxId"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900" />
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">N° Factura</label>
+                                            <input type="text" name="invoiceNumber" value="@inv.InvoiceNumber"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900" />
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Fecha emisión</label>
+                                            <input type="date" name="issueDate" value="@inv.IssueDate.ToString("yyyy-MM-dd")"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900" />
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Subtotal</label>
+                                            <input type="number" step="0.01" name="subtotal" value="@inv.Subtotal.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 text-right" />
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Impuesto</label>
+                                            <input type="number" step="0.01" name="taxAmount" value="@inv.TaxAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 text-right" />
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Total</label>
+                                            <input type="number" step="0.01" name="totalAmount" value="@inv.TotalAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                                   class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 text-right" />
+                                        </div>
+
+                                        <div class="flex items-end gap-2">
+                                            <div class="w-24">
+                                                <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">Moneda</label>
+                                                <input type="text" name="currency" value="@inv.Currency" maxlength="10"
+                                                       class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 uppercase" />
+                                            </div>
+                                            <button type="submit"
+                                                    class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                                                Guardar
+                                            </button>
+                                            <button type="button"
+                                                    onclick="toggleInvoiceEditor('@editorId')"
+                                                    class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">
+                                                Cancelar
+                                            </button>
+                                        </div>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal para registrar factura manual (en papel / sin PDF) -->
+<div id="manualInvoiceModal"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs px-4"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="manualInvoiceTitle">
+    <div class="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h2 id="manualInvoiceTitle" class="text-base font-bold text-slate-900">Agregar factura manual al lote #@Model.Id</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Ideal para recibos o facturas físicas en papel. No consume cuota de extracción IA.</p>
+            </div>
+            <button type="button"
+                    onclick="closeManualInvoiceModal()"
+                    class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">
+                ✕
+            </button>
+        </div>
+
+        <form asp-action="AddManualInvoice" asp-controller="BatchInvoices" method="post" class="p-6 space-y-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="batchId" value="@Model.Id" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Proveedor *</label>
+                    <input type="text" name="supplierName" required placeholder="Ej. Proveedor en recibo físico"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">RUC / NIT / ID Fiscal</label>
+                    <input type="text" name="supplierTaxId" placeholder="Opcional (autocompleta si existe)"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">N° Factura / Recibo</label>
+                    <input type="text" name="invoiceNumber" placeholder="Ej. 001-10293"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Fecha de emisión</label>
+                    <input type="date" name="issueDate" value="@Model.BatchDate.ToString("yyyy-MM-dd")"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Moneda</label>
+                    <input type="text" name="currency" value="@primaryCurrency" maxlength="10"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 uppercase focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Subtotal</label>
+                    <input id="manualSubtotalInput" type="number" step="0.01" name="subtotal" value="0.00"
+                           oninput="recalcManualTotal()"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 text-right focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Impuesto</label>
+                    <input id="manualTaxInput" type="number" step="0.01" name="taxAmount" value="0.00"
+                           oninput="recalcManualTotal()"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 text-right focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Total *</label>
+                    <input id="manualTotalInput" type="number" step="0.01" name="totalAmount" value="0.00" required
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 text-right focus:border-emerald-600 focus:outline-none" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Referencia / Nota</label>
+                    <input type="text" name="referenceNote" placeholder="Ej. Recibo físico en papel"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none" />
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                <button type="button"
+                        onclick="closeManualInvoiceModal()"
+                        class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-xs cursor-pointer">
+                    Guardar factura manual
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Indicador de procesamiento en pantalla -->
+<div id="detailsProcessingOverlay"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs px-4"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="detailsProcessingTitle">
+    <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-center space-y-4">
+        <div class="mx-auto h-12 w-12 rounded-full border-4 border-emerald-100 border-t-emerald-600 animate-spin"></div>
+
+        <div class="space-y-1">
+            <h2 id="detailsProcessingTitle" class="text-lg font-extrabold text-slate-900">
+                Procesando información...
+            </h2>
+            <p id="detailsProcessingSubtitle" class="text-sm text-slate-600">
+                Analizando el documento en TusFacturasIA. Esto puede tomar unos segundos.
+            </p>
+        </div>
+
+        <p class="text-xs text-slate-400">
+            Por favor, no cierres ni recargues esta ventana hasta que finalice.
+        </p>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const overlay = document.getElementById('detailsProcessingOverlay');
+        const titleEl = document.getElementById('detailsProcessingTitle');
+        const subtitleEl = document.getElementById('detailsProcessingSubtitle');
+
+        function showOverlay(title, subtitle) {
+            if (!overlay) return;
+            if (titleEl && title) titleEl.textContent = title;
+            if (subtitleEl && subtitle) subtitleEl.textContent = subtitle;
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function hideOverlay() {
+            if (!overlay) return;
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        document.addEventListener('submit', function (event) {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement)) return;
+            if (form.dataset.processingOverlay !== 'true') return;
+            if (!form.checkValidity()) return;
+
+            showOverlay(
+                form.dataset.processingTitle || 'Procesando información...',
+                form.dataset.processingSubtitle || 'Analizando el documento en TusFacturasIA.'
+            );
+
+            const submitButtons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+            submitButtons.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('opacity-60', 'cursor-not-allowed');
+            });
+        }, true);
+
+        window.addEventListener('pageshow', hideOverlay);
+    })();
+
+    function openManualInvoiceModal() {
+        const modal = document.getElementById('manualInvoiceModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeManualInvoiceModal() {
+        const modal = document.getElementById('manualInvoiceModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    function recalcManualTotal() {
+        const sub = parseFloat(document.getElementById('manualSubtotalInput')?.value || '0') || 0;
+        const tax = parseFloat(document.getElementById('manualTaxInput')?.value || '0') || 0;
+        const totalInput = document.getElementById('manualTotalInput');
+        if (totalInput) {
+            totalInput.value = (sub + tax).toFixed(2);
+        }
+    }
+
+    function toggleInvoiceEditor(rowId) {
+        const row = document.getElementById(rowId);
+        if (!row) return;
+        row.classList.toggle('hidden');
+    }
+
+    function copyClientEmailText() {
+        const textarea = document.getElementById('clientEmailBody');
+        const feedback = document.getElementById('copyFeedback');
+        if (!textarea) return;
+
+        textarea.select();
+        textarea.setSelectionRange(0, textarea.value.length);
+
+        const showCopied = function () {
+            if (feedback) {
+                feedback.classList.remove('hidden');
+                setTimeout(() => feedback.classList.add('hidden'), 2500);
+            }
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(textarea.value).then(showCopied).catch(function () {
+                showCopied();
+            });
+        } else {
+            showCopied();
+        }
+    }
+</script>

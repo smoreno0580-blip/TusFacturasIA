@@ -1,0 +1,114 @@
+﻿@using InvoiceExtractor.Core.Entities
+@model Account
+@{
+    ViewData["Title"] = "Mi Empresa";
+}
+
+<div class="max-w-4xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
+    <div class="border-b border-slate-200 pb-5">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+            Solo Administrador
+        </span>
+        <h1 class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">
+            Perfil de la Empresa / Firma Contable
+        </h1>
+        <p class="text-sm text-slate-600 mt-1">
+            Administra los datos de tu firma o empresa y sube el logotipo institucional que identificará tu cuenta.
+        </p>
+    </div>
+
+    @if (TempData["SuccessMessage"] is string successMsg && !string.IsNullOrWhiteSpace(successMsg))
+    {
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-900 font-medium">
+            @successMsg
+        </div>
+    }
+    @if (TempData["ErrorMessage"] is string errorMsg && !string.IsNullOrWhiteSpace(errorMsg))
+    {
+        <div class="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-900 font-medium">
+            @errorMsg
+        </div>
+    }
+
+    <form asp-controller="Account" asp-action="Company" method="post" enctype="multipart/form-data"
+          class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+        @Html.AntiForgeryToken()
+
+        <!-- Logo actual y carga -->
+        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5 pb-6 border-b border-slate-100">
+            <div class="w-24 h-24 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                @if (!string.IsNullOrWhiteSpace(Model.LogoPath))
+                {
+                    <img src="@Model.LogoPath" alt="Logo de @Model.Name" class="w-full h-full object-contain p-1.5" />
+                }
+                else
+                {
+                    <span class="text-2xl font-extrabold text-emerald-600">
+                        @(string.IsNullOrWhiteSpace(Model.Name) ? "F" : Model.Name.Substring(0, 1).ToUpper())
+                    </span>
+                }
+            </div>
+
+            <div class="space-y-2 flex-1">
+                <label for="logoFile" class="block text-xs font-semibold uppercase text-slate-600">
+                    Logotipo de la empresa (PNG, JPG, WEBP · máx. 2 MB)
+                </label>
+                <input type="file" id="logoFile" name="logoFile" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                       class="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100" />
+                <p class="text-xs text-slate-500">
+                    Se muestra en la identidad de tu cuenta y podrá reutilizarse en reportes o entregables.
+                </p>
+            </div>
+        </div>
+
+        <!-- Datos de la empresa -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label asp-for="Name" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Nombre de la empresa o firma *
+                </label>
+                <input asp-for="Name" required maxlength="200"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="TaxId" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    RUC / NIT / Identificación fiscal
+                </label>
+                <input asp-for="TaxId" maxlength="60" placeholder="Ej. 155678901-2-2024"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="Email" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Correo corporativo
+                </label>
+                <input asp-for="Email" type="email" maxlength="150" placeholder="contacto@firma.com"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="Phone" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                    Teléfono
+                </label>
+                <input asp-for="Phone" maxlength="50" placeholder="Ej. +507 6000-0000"
+                       class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+            </div>
+        </div>
+
+        <div>
+            <label asp-for="Address" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                Dirección
+            </label>
+            <input asp-for="Address" maxlength="300" placeholder="Ciudad, edificio, oficina..."
+                   class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <div class="flex justify-end pt-2">
+            <button type="submit"
+                    class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+                Guardar cambios de empresa
+            </button>
+        </div>
+    </form>
+</div>

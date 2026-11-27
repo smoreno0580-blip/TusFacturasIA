@@ -1,0 +1,193 @@
+﻿@using InvoiceExtractor.Core.DTOs
+@using InvoiceExtractor.Core.Entities
+@model List<BatchObservationDto>
+@{
+    var batch = ViewBag.Batch as InvoiceBatch;
+    var batchId = batch?.Id ?? 0;
+    var selectedSeverity = ViewBag.SelectedSeverity as string;
+    var selectedCode = ViewBag.SelectedCode as string;
+    ViewData["Title"] = $"Observaciones Lote #{batchId}";
+
+    var errorCount = Model.Count(o => string.Equals(o.Severity, "ERROR", StringComparison.OrdinalIgnoreCase));
+    var warningCount = Model.Count(o => string.Equals(o.Severity, "WARNING", StringComparison.OrdinalIgnoreCase));
+    var infoCount = Model.Count(o => string.Equals(o.Severity, "INFO", StringComparison.OrdinalIgnoreCase));
+}
+
+<div class="max-w-6xl mx-auto py-8 px-4 space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                Diagnóstico del Lote
+            </span>
+            <h1 class="mt-2 text-2xl font-bold text-slate-900">
+                Observaciones e Incongruencias — Lote #@batchId
+            </h1>
+            @if (batch != null)
+            {
+                <p class="text-sm text-slate-600 mt-1">
+                    Cliente: <strong>@batch.ClientName</strong> ·
+                    Fecha lote: <strong>@batch.BatchDate.ToString("yyyy-MM-dd")</strong> ·
+                    Carpeta: <strong>@batch.FolderName</strong>
+                </p>
+            }
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+            @if (batchId > 0)
+            {
+                <a asp-action="ExportBatchExcel" asp-route-id="@batchId"
+                   class="px-4 py-2 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold transition">
+                    Exportar Excel
+                </a>
+            }
+            <a asp-action="Details" asp-route-id="@batchId"
+               class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                ← Volver al detalle del lote
+            </a>
+            <a asp-action="Index"
+               class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 text-sm font-medium transition">
+                Lotes e Informes
+            </a>
+        </div>
+    </div>
+
+    <!-- Resumen rápido por severidad -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-red-200/90 p-4 flex items-center justify-between">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-red-700">Errores críticos</div>
+                <div class="text-2xl font-extrabold text-slate-900 mt-0.5">@errorCount</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800">ERROR</span>
+        </div>
+
+        <div class="bg-white rounded-xl border border-amber-200/90 p-4 flex items-center justify-between">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-700">Advertencias</div>
+                <div class="text-2xl font-extrabold text-slate-900 mt-0.5">@warningCount</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">WARNING</span>
+        </div>
+
+        <div class="bg-white rounded-xl border border-sky-200/90 p-4 flex items-center justify-between">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-sky-700">Informativas</div>
+                <div class="text-2xl font-extrabold text-slate-900 mt-0.5">@infoCount</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800">INFO</span>
+        </div>
+    </div>
+
+    <form method="get" class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-end gap-3">
+        <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Severidad</label>
+            <select name="severity" class="rounded-lg border-slate-300 text-sm">
+                <option value="">Todas</option>
+                <option value="ERROR" selected="@(string.Equals(selectedSeverity, "ERROR", StringComparison.OrdinalIgnoreCase))">ERROR</option>
+                <option value="WARNING" selected="@(string.Equals(selectedSeverity, "WARNING", StringComparison.OrdinalIgnoreCase))">WARNING</option>
+                <option value="INFO" selected="@(string.Equals(selectedSeverity, "INFO", StringComparison.OrdinalIgnoreCase))">INFO</option>
+            </select>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Tipo de hallazgo</label>
+            <select name="code" class="rounded-lg border-slate-300 text-sm">
+                <option value="">Todos</option>
+                <option value="DUPLICATE_INVOICE_NUMBER" selected="@(string.Equals(selectedCode, "DUPLICATE_INVOICE_NUMBER", StringComparison.OrdinalIgnoreCase))">DUPLICATE_INVOICE_NUMBER</option>
+                <option value="POSSIBLE_DUPLICATE_AMOUNT_DATE" selected="@(string.Equals(selectedCode, "POSSIBLE_DUPLICATE_AMOUNT_DATE", StringComparison.OrdinalIgnoreCase))">POSSIBLE_DUPLICATE_AMOUNT_DATE</option>
+                <option value="DUPLICATE_INVOICE_HISTORICAL" selected="@(string.Equals(selectedCode, "DUPLICATE_INVOICE_HISTORICAL", StringComparison.OrdinalIgnoreCase))">DUPLICATE_INVOICE_HISTORICAL</option>
+                <option value="TOTAL_MISMATCH" selected="@(string.Equals(selectedCode, "TOTAL_MISMATCH", StringComparison.OrdinalIgnoreCase))">TOTAL_MISMATCH</option>
+                <option value="SUBTOTAL_TAX_NOT_EXTRACTED" selected="@(string.Equals(selectedCode, "SUBTOTAL_TAX_NOT_EXTRACTED", StringComparison.OrdinalIgnoreCase))">SUBTOTAL_TAX_NOT_EXTRACTED</option>
+                <option value="TAX_EXEMPT_OR_ZERO_TAX" selected="@(string.Equals(selectedCode, "TAX_EXEMPT_OR_ZERO_TAX", StringComparison.OrdinalIgnoreCase))">TAX_EXEMPT_OR_ZERO_TAX</option>
+                <option value="POSSIBLE_CREDIT_NOTE" selected="@(string.Equals(selectedCode, "POSSIBLE_CREDIT_NOTE", StringComparison.OrdinalIgnoreCase))">POSSIBLE_CREDIT_NOTE</option>
+                <option value="MISSING_INVOICE_NUMBER" selected="@(string.Equals(selectedCode, "MISSING_INVOICE_NUMBER", StringComparison.OrdinalIgnoreCase))">MISSING_INVOICE_NUMBER</option>
+                <option value="MISSING_SUPPLIER_NAME" selected="@(string.Equals(selectedCode, "MISSING_SUPPLIER_NAME", StringComparison.OrdinalIgnoreCase))">MISSING_SUPPLIER_NAME</option>
+                <option value="MISSING_SUPPLIER_TAX_ID" selected="@(string.Equals(selectedCode, "MISSING_SUPPLIER_TAX_ID", StringComparison.OrdinalIgnoreCase))">MISSING_SUPPLIER_TAX_ID</option>
+                <option value="ZERO_OR_NEGATIVE_TOTAL" selected="@(string.Equals(selectedCode, "ZERO_OR_NEGATIVE_TOTAL", StringComparison.OrdinalIgnoreCase))">ZERO_OR_NEGATIVE_TOTAL</option>
+                <option value="NEGATIVE_SUBTOTAL_OR_TAX" selected="@(string.Equals(selectedCode, "NEGATIVE_SUBTOTAL_OR_TAX", StringComparison.OrdinalIgnoreCase))">NEGATIVE_SUBTOTAL_OR_TAX</option>
+                <option value="MIXED_CURRENCIES_IN_BATCH" selected="@(string.Equals(selectedCode, "MIXED_CURRENCIES_IN_BATCH", StringComparison.OrdinalIgnoreCase))">MIXED_CURRENCIES_IN_BATCH</option>
+                <option value="OUT_OF_BATCH_PERIOD" selected="@(string.Equals(selectedCode, "OUT_OF_BATCH_PERIOD", StringComparison.OrdinalIgnoreCase))">OUT_OF_BATCH_PERIOD</option>
+                <option value="FUTURE_ISSUE_DATE" selected="@(string.Equals(selectedCode, "FUTURE_ISSUE_DATE", StringComparison.OrdinalIgnoreCase))">FUTURE_ISSUE_DATE</option>
+                <option value="OLD_ISSUE_DATE" selected="@(string.Equals(selectedCode, "OLD_ISSUE_DATE", StringComparison.OrdinalIgnoreCase))">OLD_ISSUE_DATE</option>
+            </select>
+        </div>
+
+        <button type="submit"
+                class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition cursor-pointer">
+            Filtrar
+        </button>
+
+        <a asp-action="Observations" asp-route-id="@batchId"
+           class="px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium transition">
+            Limpiar
+        </a>
+    </form>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-900">Hallazgos detectados</h2>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(Model.Any() ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")">
+                @Model.Count registro(s)
+            </span>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <div class="p-6 text-sm text-emerald-800 bg-emerald-50/40">
+                No se encontraron observaciones con los filtros seleccionados.
+            </div>
+        }
+        else
+        {
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-600">
+                        <tr>
+                            <th class="px-5 py-3">Severidad</th>
+                            <th class="px-5 py-3">Tipo</th>
+                            <th class="px-5 py-3">N° Factura / Proveedor / Archivo</th>
+                            <th class="px-5 py-3">Detalle</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @foreach (var obs in Model)
+                        {
+                            var badgeClass = obs.Severity switch
+                            {
+                                "ERROR" => "bg-red-100 text-red-800",
+                                "INFO" => "bg-sky-100 text-sky-800",
+                                _ => "bg-amber-100 text-amber-800"
+                            };
+
+                            <tr>
+                                <td class="px-5 py-3 whitespace-nowrap">
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold @badgeClass">
+                                        @obs.Severity
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                    @obs.Code
+                                </td>
+                                <td class="px-5 py-3 text-xs text-slate-700 space-y-0.5">
+                                    @if (!string.IsNullOrWhiteSpace(obs.InvoiceNumber))
+                                    {
+                                        <div class="font-semibold text-slate-900">Factura: @obs.InvoiceNumber</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(obs.SupplierName))
+                                    {
+                                        <div class="text-slate-700">Proveedor: @obs.SupplierName</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(obs.FileName))
+                                    {
+                                        <div class="text-slate-500">Archivo: @obs.FileName</div>
+                                    }
+                                </td>
+                                <td class="px-5 py-3 text-slate-800">@obs.Message</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

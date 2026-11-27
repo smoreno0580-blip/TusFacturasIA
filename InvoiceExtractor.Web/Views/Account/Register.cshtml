@@ -1,0 +1,112 @@
+﻿@model InvoiceExtractor.Core.DTOs.RegisterAccountDto
+@{
+    ViewData["Title"] = "Crear Cuenta Madre";
+}
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<div class="max-w-lg mx-auto py-10 px-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
+        <div>
+            <div class="flex items-center justify-between gap-2">
+                <h1 class="text-2xl font-bold text-slate-900">Crear Cuenta Madre</h1>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                    @(string.IsNullOrWhiteSpace(Model.SelectedPlan) ? "Plan Free" : Model.SelectedPlan)
+                </span>
+            </div>
+            <p class="text-sm text-slate-600 mt-1">
+                Registra tu empresa o cuenta principal. Quedarás asignado como <strong>Admin</strong> y podrás crear usuarios dentro de tu cuenta.
+            </p>
+        </div>
+
+        <div asp-validation-summary="ModelOnly" class="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700"></div>
+
+        <form asp-action="Register" asp-controller="Account" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+
+            <div>
+                <label asp-for="SelectedPlan" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Plan seleccionado
+                </label>
+                <select asp-for="SelectedPlan" id="selectedPlanSelect"
+                        class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm bg-white focus:border-emerald-600 focus:outline-none">
+                    <option value="Plan Free">Plan Free — $0 / prueba (hasta 10 documentos)</option>
+                    <option value="Plan PyME">Plan PyME — $50 / mes (hasta 500 facturas/mes · requiere pago)</option>
+                    <option value="Plan Contador Pro">Plan Contador Pro — $100 / mes (Hasta 1,500 facturas / mes · requiere pago)</option>
+                </select>
+                <p id="planFlowHint" class="text-xs text-slate-500 mt-1.5">
+                    Inicias de inmediato con hasta 10 documentos gratis sin pago previo.
+                </p>
+                <span asp-validation-for="SelectedPlan" class="text-xs text-red-600"></span>
+            </div>
+
+            <div>
+                <label asp-for="AccountName" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Nombre de la empresa o cuenta madre
+                </label>
+                <input asp-for="AccountName" placeholder="Ej. Inversiones del Istmo S.A."
+                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+                <span asp-validation-for="AccountName" class="text-xs text-red-600"></span>
+            </div>
+
+            <div>
+                <label asp-for="FullName" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Tu nombre completo (Admin)
+                </label>
+                <input asp-for="FullName" placeholder="Nombre y apellido"
+                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+                <span asp-validation-for="FullName" class="text-xs text-red-600"></span>
+            </div>
+
+            <div>
+                <label asp-for="Email" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Correo electrónico
+                </label>
+                <input asp-for="Email" type="email" placeholder="admin@empresa.com"
+                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+                <span asp-validation-for="Email" class="text-xs text-red-600"></span>
+            </div>
+
+            <div>
+                <label asp-for="Password" class="block text-sm font-semibold text-slate-800 mb-1">
+                    Contraseña
+                </label>
+                <input asp-for="Password" type="password"
+                       class="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+                <span asp-validation-for="Password" class="text-xs text-red-600"></span>
+            </div>
+
+            <button type="submit" id="registerSubmitBtn"
+                    class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                Registrar cuenta madre
+            </button>
+        </form>
+
+        <p class="text-center text-xs text-slate-600 pt-2">
+            ¿Ya tienes una cuenta?
+            <a asp-action="Login" class="text-emerald-700 font-semibold hover:underline">Inicia sesión</a>
+        </p>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const select = document.getElementById('selectedPlanSelect');
+        const hint = document.getElementById('planFlowHint');
+        const btn = document.getElementById('registerSubmitBtn');
+
+        function updateHint() {
+            const val = select.value;
+            if (val === 'Plan Free') {
+                hint.textContent = 'Inicias de inmediato con hasta 10 documentos gratis sin pago previo.';
+                btn.textContent = 'Registrar cuenta madre (Prueba Gratis)';
+            } else {
+                hint.textContent = 'Tras crear tu cuenta pasarás a las opciones de pago para activar ' + val + '.';
+                btn.textContent = 'Registrar y continuar al pago';
+            }
+        }
+
+        select.addEventListener('change', updateHint);
+        updateHint();
+    })();
+</script>

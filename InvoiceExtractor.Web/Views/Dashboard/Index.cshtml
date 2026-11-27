@@ -1,0 +1,113 @@
+﻿@model IEnumerable<InvoiceExtractor.Core.Entities.Invoice>
+@{
+    ViewData["Title"] = "Panel de Control - Extractor de Facturas";
+}
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<div class="bg-gray-50 min-h-screen font-sans text-gray-800">
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-md shadow-emerald-600/20">
+                    F
+                </div>
+                <h1 class="text-xl font-bold text-gray-900 tracking-tight">Panel de <span class="text-emerald-600">Facturas</span></h1>
+            </div>
+            <div class="flex items-center space-x-4">
+                <a asp-action="ExportToExcel" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-lg text-sm shadow-sm flex items-center space-x-2 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    <span>Exportar a Excel</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        <!-- Area de Carga Drag & Drop -->
+        <section class="bg-white p-8 rounded-2xl border-2 border-dashed border-emerald-200 hover:border-emerald-500 transition text-center shadow-sm" id="dropZone">
+            <div class="max-w-md mx-auto space-y-4">
+                <div class="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl">
+                    📁
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-900">Arrastra y suelta tus facturas aquí</h3>
+                    <p class="text-xs text-gray-500 mt-1">Soporta imágenes (PNG, JPG) y archivos PDF</p>
+                </div>
+                <input type="file" id="fileInput" class="hidden" accept="image/*,.pdf" />
+                <button onclick="document.getElementById('fileInput').click()" class="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-sm font-semibold px-5 py-2.5 rounded-lg transition">
+                    Examinar Archivos
+                </button>
+            </div>
+            <div id="uploadStatus" class="mt-4 hidden text-sm font-medium text-emerald-600">Procesando factura con IA...</div>
+        </section>
+
+        <!-- Tabla de Resultados -->
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
+                <h2 class="text-lg font-bold text-gray-900">Facturas Extraídas</h2>
+                <span class="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full">@Model.Count() Registros</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-100 text-gray-500 font-semibold text-xs uppercase tracking-wider">
+                            <th class="px-6 py-3">N° Factura</th>
+                            <th class="px-6 py-3">Proveedor</th>
+                            <th class="px-6 py-3">RUC / NIT</th>
+                            <th class="px-6 py-3">Fecha</th>
+                            <th class="px-6 py-3 text-right">Subtotal</th>
+                            <th class="px-6 py-3 text-right">Impuesto</th>
+                            <th class="px-6 py-3 text-right">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 font-medium text-gray-700">
+                        @foreach (var item in Model)
+                        {
+                            <tr class="hover:bg-gray-50/50 transition">
+                                <td class="px-6 py-4 font-bold text-gray-900">@item.InvoiceNumber</td>
+                                <td class="px-6 py-4">@item.SupplierName</td>
+                                <td class="px-6 py-4 text-gray-500">@item.SupplierTaxId</td>
+                                <td class="px-6 py-4 text-gray-500">@item.IssueDate.ToString("yyyy-MM-dd")</td>
+                                <td class="px-6 py-4 text-right">@item.Subtotal.ToString("C")</td>
+                                <td class="px-6 py-4 text-right">@item.TaxAmount.ToString("C")</td>
+                                <td class="px-6 py-4 text-right font-bold text-emerald-600">@item.TotalAmount.ToString("C")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    function handleFiles(files) {
+        if (!files.length) return;
+        const formData = new FormData();
+        formData.append('file', files[0]);
+
+        document.getElementById('uploadStatus').classList.remove('hidden');
+
+        fetch('/Dashboard/UploadInvoice', {
+            method: 'POST',
+            body: formData
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(data.message);
+            }
+        })
+        .catch(() => alert('Error al procesar el archivo.'))
+        .finally(() => document.getElementById('uploadStatus').classList.add('hidden'));
+    }
+</script>

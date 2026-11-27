@@ -1,0 +1,331 @@
+﻿@model InvoiceExtractor.Web.Models.CheckoutViewModel
+@{
+    ViewData["Title"] = "Activar Plan y Opciones de Pago";
+    var isPackMode = string.Equals(Model.PurchaseType, "PACK", StringComparison.OrdinalIgnoreCase);
+    var selectedPack = Model.DocumentPacks.FirstOrDefault(p =>
+        string.Equals(p.Code, Model.SelectedPackCode, StringComparison.OrdinalIgnoreCase) && p.IsEnabled)
+        ?? Model.DocumentPacks.FirstOrDefault(p => p.IsEnabled);
+}
+
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Facturación y Créditos de Documentos
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-2">
+                @(isPackMode ? "Comprar paquete adicional de documentos" : $"Completa tu pago para activar {Model.SelectedPlan}")
+            </h1>
+            <p class="text-sm text-slate-600 mt-1">
+                El Plan Free incluye 10 documentos de prueba. El Plan PyME incluye 500 docs/mes ($50) y el Plan Contador Pro 1,500 docs/mes ($100). Los cupos del plan mensual aplican solo para el mes en curso y no se acumulan al mes siguiente.
+            </p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-emerald-200 px-4 py-3 shadow-sm shrink-0">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Saldo extra actual</div>
+            <div class="text-lg font-extrabold text-slate-900">+@Model.ExtraCreditsBalance <span class="text-xs font-medium text-slate-500">documentos acumulables</span></div>
+        </div>
+    </div>
+
+    <div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950 flex items-start gap-2.5">
+        <span class="font-extrabold text-amber-800 shrink-0">Vigencia mensual:</span>
+        <div class="leading-relaxed">
+            Los documentos incluidos en tu plan mensual son válidos exclusivamente para el mes actual y <strong>no se acumulan</strong> para el próximo mes (por ejemplo, si terminas el mes con 50 documentos disponibles sin usar, no pasan al mes siguiente). Los paquetes adicionales comprados se acumulan a tu saldo disponible.
+        </div>
+    </div>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <div asp-validation-summary="All"></div>
+        </div>
+    }
+
+    <form asp-action="ConfirmPayment" method="post" class="grid grid-cols-1 lg:grid-cols-12 gap-8" id="checkoutForm"
+          data-plan-name="@Model.SelectedPlan"
+          data-plan-price="@Model.Price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+          data-plan-quota="@Model.QuotaSummary">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="PurchaseType" id="purchaseTypeInput" />
+        <input type="hidden" asp-for="SelectedPlan" />
+        <input type="hidden" asp-for="Price" id="formPriceInput" />
+        <input type="hidden" asp-for="SelectedPackCode" id="selectedPackCodeInput" value="@(selectedPack?.Code)" />
+
+        <!-- Columna Izquierda: Modo de compra + Métodos de Pago -->
+        <div class="lg:col-span-7 space-y-6">
+            <!-- Selector: Plan Mensual vs Paquete Adicional -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <h2 class="text-base font-bold text-slate-900">1. ¿Qué deseas activar o comprar?</h2>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" id="tabPlanBtn" data-mode="PLAN"
+                            class="mode-tab text-left rounded-xl border p-4 transition @(!isPackMode ? "border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/15" : "border-slate-200 hover:border-emerald-400 bg-white")">
+                        <div class="text-xs font-bold uppercase tracking-wider text-emerald-700">Suscripción Mensual</div>
+                        <div class="text-sm font-bold text-slate-900 mt-0.5">@Model.SelectedPlan</div>
+                        <div class="text-xs text-slate-600 mt-1">@Model.QuotaSummary · Sin acumulación</div>
+                    </button>
+
+                    <button type="button" id="tabPackBtn" data-mode="PACK"
+                            class="mode-tab text-left rounded-xl border p-4 transition @(isPackMode ? "border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/15" : "border-slate-200 hover:border-emerald-400 bg-white")">
+                        <div class="text-xs font-bold uppercase tracking-wider text-emerald-700">Recarga por Documentos</div>
+                        <div class="text-sm font-bold text-slate-900 mt-0.5">Paquetes Adicionales</div>
+                        <div class="text-xs text-slate-600 mt-1">+300 ($20), +700 ($50) o +1,500 ($75) · Acumulables</div>
+                    </button>
+                </div>
+
+                <!-- Paquetes adicionales (visibles cuando PurchaseType == PACK) -->
+                <div id="packsSection" class="pt-2 space-y-3 @(isPackMode ? "" : "hidden")">
+                    <div class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        Elige un paquete adicional de documentos
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        @foreach (var pack in Model.DocumentPacks)
+                        {
+                            var isPackSelected = selectedPack != null && string.Equals(selectedPack.Code, pack.Code, StringComparison.OrdinalIgnoreCase);
+                            <button type="button"
+                                    data-pack-code="@pack.Code"
+                                    data-pack-name="@pack.Name"
+                                    data-pack-credits="@pack.DocumentCredits"
+                                    data-pack-price="@pack.Price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                    class="pack-card text-left rounded-xl border p-3.5 transition @(isPackSelected ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/15" : "border-slate-200 hover:border-emerald-400 bg-white")">
+                                <div class="text-sm font-extrabold text-slate-900">+@pack.DocumentCredits docs</div>
+                                <div class="text-base font-bold text-emerald-700 mt-0.5">$@pack.Price.ToString("0.00")</div>
+                                <div class="text-[11px] text-slate-500 mt-1">@pack.Name</div>
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Métodos de pago desde BD -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+                <h2 class="text-base font-bold text-slate-900 mb-4">2. Opciones de pago disponibles</h2>
+
+                <div class="space-y-3">
+                    @foreach (var method in Model.PaymentMethods)
+                    {
+                        var isChecked = Model.SelectedPaymentMethodId == method.Id && method.IsEnabled;
+
+                        <label class="block rounded-xl border p-4 transition @(method.IsEnabled
+                                                               ? "border-slate-200 hover:border-emerald-500 cursor-pointer bg-white"
+                                                               : "border-slate-100 bg-slate-50/80 opacity-65 cursor-not-allowed")">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-3">
+                                <input type="radio"
+                                       name="SelectedPaymentMethodId"
+                                       value="@method.Id"
+                                       checked="@isChecked"
+                                       disabled="@(!method.IsEnabled)"
+                                       data-instructions="@method.Instructions"
+                                       class="mt-1 h-4 w-4 text-emerald-600 focus:ring-emerald-600 payment-radio" />
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-bold text-sm text-slate-900">@method.Name</span>
+                                        @if (!method.IsEnabled)
+                                            {
+                                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-600">
+                                                    Deshabilitado
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                                                    Disponible
+                                                </span>
+                                            }
+                                        </div>
+                                        <p class="text-xs text-slate-600 mt-1">@method.Description</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </label>
+                    }
+                </div>
+
+                <!-- Instrucciones dinámicas del método elegido -->
+                <div id="paymentInstructionsBox" class="mt-5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-4">
+                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-900 mb-1">
+                        Instrucciones de pago
+                    </div>
+                    <p id="paymentInstructionsText" class="text-sm text-emerald-950">
+                        @(Model.PaymentMethods.FirstOrDefault(m => m.Id == Model.SelectedPaymentMethodId && m.IsEnabled)?.Instructions
+                                                ?? "Selecciona un método de pago habilitado para ver los datos.")
+                    </p>
+                </div>
+
+                <!-- Referencia / Comprobante -->
+                <div class="mt-5">
+                    <label asp-for="PaymentReference" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Número de referencia o comprobante
+                    </label>
+                    <input asp-for="PaymentReference"
+                           placeholder="Ej. ACH-849201 / Yappy-55102 / PayPal-9921"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition" />
+                    <span asp-validation-for="PaymentReference" class="text-xs text-rose-600 mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Columna Derecha: Resumen Dinámico -->
+        <div class="lg:col-span-5">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sticky top-20 space-y-5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Resumen de compra</span>
+                    <span id="summaryBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                        @(isPackMode && selectedPack != null ? selectedPack.Name : Model.SelectedPlan)
+                    </span>
+                </div>
+
+                <div class="border-b border-slate-100 pb-4">
+                    <div class="text-3xl font-extrabold text-slate-900">
+                        $<span id="summaryPrice">@((isPackMode && selectedPack != null ? selectedPack.Price : Model.Price).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))</span>
+                        <span id="summaryPeriod" class="text-sm font-normal text-slate-500 ml-1">@(isPackMode ? "pago único" : "/ mes")</span>
+                    </div>
+                    <p id="summaryQuota" class="text-sm text-slate-600 mt-1">
+                        @(isPackMode && selectedPack != null
+                                                ? $"Suma +{selectedPack.DocumentCredits} documentos acumulables a tu saldo disponible"
+                                                : $"{Model.QuotaSummary} · No acumulables al mes siguiente")
+                    </p>
+                </div>
+
+                <ul class="space-y-2.5 text-sm text-slate-700" id="summaryFeatures">
+                    <li class="flex items-center gap-2">
+                        <span class="text-emerald-600 font-bold">✓</span>
+                        <span id="featurePrimary">@(isPackMode && selectedPack != null ? $"+{selectedPack.DocumentCredits} documentos extra acumulados" : Model.QuotaSummary)</span>
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <span class="text-emerald-600 font-bold">✓</span>
+                        <span id="featureValidity">@(isPackMode ? "Se acumulan a tu saldo disponible actual" : "Válidos solo para el mes en curso (no se acumulan)")</span>
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <span class="text-emerald-600 font-bold">✓</span>
+                        <span>Carga por carpeta con PDFs e imágenes</span>
+                    </li>
+                    <li class="flex items-center gap-2">
+                        <span class="text-emerald-600 font-bold">✓</span>
+                        <span>Exportación directa a Excel con excepciones</span>
+                    </li>
+                </ul>
+
+                <button type="submit" id="submitPaymentBtn"
+                        class="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm shadow-emerald-600/25 transition">
+                    @(isPackMode ? "Confirmar pago y sumar documentos" : "Confirmar pago y activar plan")
+                </button>
+
+                <div class="flex items-center justify-between text-xs pt-1">
+                    <a asp-controller="Billing" asp-action="Checkout"
+                       asp-route-plan="@(Model.SelectedPlan == "Plan PyME" ? "Plan Contador Pro" : "Plan PyME")"
+                       asp-route-mode="PLAN"
+                       class="text-emerald-700 hover:underline font-medium">
+                        Cambiar a @(Model.SelectedPlan == "Plan PyME" ? "Plan Contador Pro ($100)" : "Plan PyME ($50)")
+                    </a>
+                    <a asp-controller="BatchInvoices" asp-action="Index" class="text-slate-500 hover:text-slate-700">
+                        Volver
+                    </a>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const checkoutForm = document.getElementById('checkoutForm');
+            const planData = {
+                name: checkoutForm?.dataset.planName || 'Plan PyME',
+                price: checkoutForm?.dataset.planPrice || '50.00',
+                quota: checkoutForm?.dataset.planQuota || ''
+            };
+
+            const purchaseTypeInput = document.getElementById('purchaseTypeInput');
+            const formPriceInput = document.getElementById('formPriceInput');
+            const selectedPackCodeInput = document.getElementById('selectedPackCodeInput');
+            const packsSection = document.getElementById('packsSection');
+            const tabPlanBtn = document.getElementById('tabPlanBtn');
+            const tabPackBtn = document.getElementById('tabPackBtn');
+            const summaryBadge = document.getElementById('summaryBadge');
+            const summaryPrice = document.getElementById('summaryPrice');
+            const summaryPeriod = document.getElementById('summaryPeriod');
+            const summaryQuota = document.getElementById('summaryQuota');
+            const featurePrimary = document.getElementById('featurePrimary');
+            const featureValidity = document.getElementById('featureValidity');
+            const submitPaymentBtn = document.getElementById('submitPaymentBtn');
+
+            function applyPackCard(card) {
+                document.querySelectorAll('.pack-card').forEach(function (c) {
+                    c.className = 'pack-card text-left rounded-xl border p-3.5 transition border-slate-200 hover:border-emerald-400 bg-white';
+                });
+                card.className = 'pack-card text-left rounded-xl border p-3.5 transition border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/15';
+
+                const code = card.dataset.packCode;
+                const name = card.dataset.packName;
+                const credits = card.dataset.packCredits;
+                const price = card.dataset.packPrice;
+
+                if (selectedPackCodeInput) selectedPackCodeInput.value = code || '';
+                if (formPriceInput) formPriceInput.value = price || '0.00';
+                if (summaryBadge) summaryBadge.textContent = name || '';
+                if (summaryPrice) summaryPrice.textContent = price || '0.00';
+                if (summaryPeriod) summaryPeriod.textContent = 'pago único';
+                if (summaryQuota) summaryQuota.textContent = 'Suma +' + credits + ' documentos acumulables a tu saldo disponible';
+                if (featurePrimary) featurePrimary.textContent = '+' + credits + ' documentos extra acumulados';
+                if (featureValidity) featureValidity.textContent = 'Se acumulan a tu saldo disponible actual';
+                if (submitPaymentBtn) submitPaymentBtn.textContent = 'Confirmar pago y sumar documentos';
+            }
+
+            function setMode(mode) {
+                const isPack = mode === 'PACK';
+                if (purchaseTypeInput) purchaseTypeInput.value = isPack ? 'PACK' : 'PLAN';
+                if (packsSection) packsSection.classList.toggle('hidden', !isPack);
+
+                if (tabPlanBtn) {
+                    tabPlanBtn.className = 'mode-tab text-left rounded-xl border p-4 transition ' + (!isPack
+                        ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/15'
+                        : 'border-slate-200 hover:border-emerald-400 bg-white');
+                }
+
+                if (tabPackBtn) {
+                    tabPackBtn.className = 'mode-tab text-left rounded-xl border p-4 transition ' + (isPack
+                        ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/15'
+                        : 'border-slate-200 hover:border-emerald-400 bg-white');
+                }
+
+                if (!isPack) {
+                    if (formPriceInput) formPriceInput.value = planData.price;
+                    if (summaryBadge) summaryBadge.textContent = planData.name;
+                    if (summaryPrice) summaryPrice.textContent = planData.price;
+                    if (summaryPeriod) summaryPeriod.textContent = '/ mes';
+                    if (summaryQuota) summaryQuota.textContent = planData.quota + ' · No acumulables al mes siguiente';
+                    if (featurePrimary) featurePrimary.textContent = planData.quota;
+                    if (featureValidity) featureValidity.textContent = 'Válidos solo para el mes en curso (no se acumulan)';
+                    if (submitPaymentBtn) submitPaymentBtn.textContent = 'Confirmar pago y activar plan';
+                } else {
+                    const activePackCard = document.querySelector('.pack-card.border-emerald-600') || document.querySelector('.pack-card');
+                    if (activePackCard) {
+                        applyPackCard(activePackCard);
+                    }
+                }
+            }
+
+            tabPlanBtn?.addEventListener('click', function () { setMode('PLAN'); });
+            tabPackBtn?.addEventListener('click', function () { setMode('PACK'); });
+
+            document.querySelectorAll('.pack-card').forEach(function (card) {
+                card.addEventListener('click', function () {
+                    setMode('PACK');
+                    applyPackCard(card);
+                });
+            });
+
+            document.querySelectorAll('.payment-radio').forEach(function (radio) {
+                radio.addEventListener('change', function () {
+                    const textEl = document.getElementById('paymentInstructionsText');
+                    if (textEl && this.dataset.instructions) {
+                        textEl.textContent = this.dataset.instructions;
+                    }
+                });
+            });
+        })();
+    </script>
+}

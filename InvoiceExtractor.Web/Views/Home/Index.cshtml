@@ -1,0 +1,472 @@
+﻿@{
+    Layout = null;
+    ViewData["Title"] = "TusFacturasIA - Extracción Automática y Auditoría de Facturas para PyMEs";
+    var metaDescription = "Sube carpetas de facturas y recibos en PDF o imagen y extrae montos, fechas, proveedores e impuestos a Excel con detección de duplicados e incongruencias.";
+    var canonicalUrl = $"{Context.Request.Scheme}://{Context.Request.Host}/";
+}
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"]</title>
+
+    <!-- SEO Básico -->
+    <meta name="description" content="@metaDescription" />
+    <meta name="keywords" content="extracción automática de facturas, lectura de facturas con IA, convertir facturas PDF a Excel, auditoría de facturas, control de gastos PyME, contabilidad automatizada" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+    <meta name="author" content="TusFacturasIA" />
+    <meta name="theme-color" content="#059669" />
+    <link rel="canonical" href="@canonicalUrl" />
+
+    <!-- Open Graph (WhatsApp, Facebook, LinkedIn) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:site_name" content="TusFacturasIA" />
+    <meta property="og:title" content="@ViewData["Title"]" />
+    <meta property="og:description" content="@metaDescription" />
+    <meta property="og:url" content="@canonicalUrl" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="@ViewData["Title"]" />
+    <meta name="twitter:description" content="@metaDescription" />
+
+    <!-- Datos Estructurados (JSON-LD) para Buscadores -->
+    <script type="application/ld+json">
+        {
+            "@@context": "https://schema.org",
+            "@@type": "SoftwareApplication",
+            "name": "TusFacturasIA",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "es",
+            "description": "Plataforma web para extraer datos de facturas y recibos en PDF o imagen a Excel, con validación de duplicados e incongruencias.",
+            "offers": [
+                {
+                    "@@type": "Offer",
+                    "name": "Plan Free",
+                    "price": "0",
+                    "priceCurrency": "USD",
+                    "description": "Prueba gratuita hasta 10 documentos"
+                },
+                {
+                    "@@type": "Offer",
+                    "name": "Plan PyME",
+                    "price": "50",
+                    "priceCurrency": "USD",
+                    "description": "Hasta 500 documentos mensuales (sin acumulación entre meses)"
+                },
+                {
+                    "@@type": "Offer",
+                    "name": "Plan Contador Pro",
+                    "price": "100",
+                    "priceCurrency": "USD",
+                    "description": "Hasta 1,500 documentos mensuales (sin acumulación entre meses)"
+                }
+            ]
+        }
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white min-h-screen font-sans text-gray-800 antialiased flex flex-col">
+    <!-- Navbar -->
+    <header class="border-b border-gray-100 bg-white/95 backdrop-blur sticky top-0 z-50">
+        <nav aria-label="Navegación principal" class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <a href="#" class="flex items-center space-x-2.5">
+                <div class="w-9 h-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white font-extrabold text-lg shadow-sm">
+                    F
+                </div>
+                <span class="text-xl font-extrabold text-gray-900 tracking-tight">TusFacturas<span class="text-emerald-600">IA</span></span>
+            </a>
+
+            <div class="hidden md:flex items-center space-x-7">
+                <a href="#caracteristicas" class="text-gray-600 hover:text-emerald-600 text-sm font-medium transition">Características</a>
+                <a href="#como-funciona" class="text-gray-600 hover:text-emerald-600 text-sm font-medium transition">Cómo Funciona</a>
+                <a href="#planes" class="text-gray-600 hover:text-emerald-600 text-sm font-medium transition">Planes</a>
+                <a href="#paquetes" class="text-gray-600 hover:text-emerald-600 text-sm font-medium transition">Paquetes Extra</a>
+                <a asp-controller="Account" asp-action="Login"
+                   class="text-emerald-700 border border-emerald-600 hover:bg-emerald-50 px-4 py-2 rounded-lg text-sm font-semibold transition">
+                    Iniciar Sesión
+                </a>
+            </div>
+
+            <button type="button" id="mobileMenuBtn"
+                    class="md:hidden inline-flex items-center justify-center p-2 rounded-lg text-gray-600 hover:bg-gray-100 focus:outline-none"
+                    aria-label="Abrir menú">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+            </button>
+        </nav>
+
+        <div id="mobileMenu" class="hidden md:hidden border-t border-gray-100 bg-white px-6 py-4 space-y-3">
+            <a href="#caracteristicas" class="block text-gray-700 hover:text-emerald-600 text-sm font-medium">Características</a>
+            <a href="#como-funciona" class="block text-gray-700 hover:text-emerald-600 text-sm font-medium">Cómo Funciona</a>
+            <a href="#planes" class="block text-gray-700 hover:text-emerald-600 text-sm font-medium">Planes</a>
+            <a href="#paquetes" class="block text-gray-700 hover:text-emerald-600 text-sm font-medium">Paquetes Extra</a>
+            <div class="pt-2">
+                <a asp-controller="Account" asp-action="Login"
+                   class="block text-center text-emerald-700 border border-emerald-600 hover:bg-emerald-50 px-4 py-2 rounded-lg text-sm font-semibold transition">
+                    Iniciar Sesión
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1">
+        <!-- Hero Section -->
+        <section aria-labelledby="hero-title" class="relative overflow-hidden bg-gradient-to-b from-emerald-50/60 via-white to-white border-b border-gray-100">
+            <div class="max-w-7xl mx-auto px-6 py-16 lg:py-24 grid lg:grid-cols-12 gap-12 items-center">
+                <div class="lg:col-span-7 text-center lg:text-left">
+                    <span class="inline-flex items-center gap-2 bg-emerald-100 text-emerald-800 text-xs font-bold px-3.5 py-1.5 rounded-full uppercase tracking-wider">
+                        <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                        Automatización Inteligente para Facturas
+                    </span>
+
+                    <h1 id="hero-title" class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-gray-900 mt-6 leading-[1.1] tracking-tight">
+                        Di adiós a la digitación manual de
+                        <span class="text-emerald-600">facturas y recibos</span>
+                    </h1>
+
+                    <p class="text-base sm:text-lg text-gray-600 mt-5 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+                        Sube carpetas con fotos o archivos PDF de tus facturas y deja que <strong>TusFacturasIA</strong> extraiga montos, fechas, proveedores e impuestos, detecte duplicados o errores de cálculo y exporte todo listo a <strong>Excel</strong>.
+                    </p>
+
+                    <div class="mt-8 flex justify-center lg:justify-start flex-wrap gap-4">
+                        <a asp-controller="Account" asp-action="Register" asp-route-plan="Plan Free"
+                           class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-8 py-3.5 rounded-xl shadow-lg shadow-emerald-600/25 transition">
+                            Probar Gratis (10 docs)
+                        </a>
+                        <a href="#planes"
+                           class="bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 font-semibold px-6 py-3.5 rounded-xl transition">
+                            Ver Planes y Pagos
+                        </a>
+                    </div>
+
+                    <div class="mt-7 flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 text-xs sm:text-sm text-gray-500 font-medium">
+                        <span>✓ Lotes por cliente y fecha</span>
+                        <span>✓ Auditoría automática de hallazgos</span>
+                        <span>✓ Exportación a Excel (.xlsx)</span>
+                    </div>
+                </div>
+
+                <!-- Tarjeta visual de simulación -->
+                <div class="lg:col-span-5">
+                    <div class="rounded-2xl border border-gray-200 bg-white shadow-xl shadow-gray-200/60 overflow-hidden">
+                        <div class="px-5 py-3.5 bg-gray-900 text-white flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                                <span class="text-xs font-semibold uppercase tracking-wider text-gray-200">
+                                    Lote #104 · Resumen de Extracción
+                                </span>
+                            </div>
+                            <span class="text-xs font-mono text-emerald-300">Listo para Excel</span>
+                        </div>
+
+                        <div class="p-5 space-y-4">
+                            <div class="grid grid-cols-3 gap-3 text-center">
+                                <div class="rounded-xl bg-gray-50 border border-gray-200/80 p-3">
+                                    <div class="text-xl font-extrabold text-gray-900">64</div>
+                                    <div class="text-[11px] text-gray-500 font-medium">Facturas leídas</div>
+                                </div>
+                                <div class="rounded-xl bg-amber-50 border border-amber-200/80 p-3">
+                                    <div class="text-xl font-extrabold text-amber-700">2</div>
+                                    <div class="text-[11px] text-amber-800 font-medium">Observaciones</div>
+                                </div>
+                                <div class="rounded-xl bg-emerald-50 border border-emerald-200/80 p-3">
+                                    <div class="text-xl font-extrabold text-emerald-700">100%</div>
+                                    <div class="text-[11px] text-emerald-800 font-medium">Estructurado</div>
+                                </div>
+                            </div>
+
+                            <div class="rounded-xl border border-gray-200 divide-y divide-gray-100 text-xs">
+                                <div class="px-3.5 py-2.5 flex items-center justify-between">
+                                    <div>
+                                        <div class="font-semibold text-gray-900">FAC-00412 · Insumos del Pacífico</div>
+                                        <div class="text-gray-500">Emisión 2026-11-18 · Sub $310.00 + Imp $21.70</div>
+                                    </div>
+                                    <span class="font-bold text-emerald-700">$331.70</span>
+                                </div>
+
+                                <div class="px-3.5 py-2.5 flex items-center justify-between bg-amber-50/60">
+                                    <div>
+                                        <div class="font-semibold text-amber-900">FAC-00389 · Duplicada en historial</div>
+                                        <div class="text-amber-700">Detectada en validación automática</div>
+                                    </div>
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-950 font-bold text-[10px]">
+                                        WARNING
+                                    </span>
+                                </div>
+
+                                <div class="px-3.5 py-2.5 flex items-center justify-between">
+                                    <div>
+                                        <div class="font-semibold text-gray-900">FAC-00419 · Logística Central</div>
+                                        <div class="text-gray-500">Emisión 2026-11-20 · Sub $85.00 + Imp $5.95</div>
+                                    </div>
+                                    <span class="font-bold text-emerald-700">$90.95</span>
+                                </div>
+                            </div>
+
+                            <p class="text-xs text-gray-500 leading-relaxed">
+                                Mantén limpia la vista de facturas y consulta el detalle de observaciones cuando requieras revisar alertas o diferencias.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Características -->
+        <section id="caracteristicas" aria-labelledby="caracteristicas-title" class="max-w-7xl mx-auto px-6 py-20">
+            <div class="max-w-3xl mx-auto text-center mb-14">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Capacidades de la Plataforma</span>
+                <h2 id="caracteristicas-title" class="text-3xl sm:text-4xl font-extrabold text-gray-900 mt-2">
+                    Pensada para ahorrar horas de digitación y revisión
+                </h2>
+                <p class="text-gray-600 mt-3 text-base">
+                    Centraliza tus cargas, valida los datos clave de cada comprobante y obtén reportes listos para trabajar.
+                </p>
+            </div>
+
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-7">
+                <article class="p-6 rounded-2xl border border-gray-200 bg-white hover:border-emerald-400 hover:shadow-md transition">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center mb-4">01</div>
+                    <h3 class="font-bold text-gray-900 text-lg">Carga por Carpeta y Lotes</h3>
+                    <p class="text-sm text-gray-600 mt-2 leading-relaxed">
+                        Procesa carpetas completas de PDFs e imágenes asociadas a un cliente y fecha, con control de tope por lote y registro automático de excepciones.
+                    </p>
+                </article>
+
+                <article class="p-6 rounded-2xl border border-gray-200 bg-white hover:border-emerald-400 hover:shadow-md transition">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center mb-4">02</div>
+                    <h3 class="font-bold text-gray-900 text-lg">Extracción de Campos Clave</h3>
+                    <p class="text-sm text-gray-600 mt-2 leading-relaxed">
+                        Extrae proveedor, número de factura, fecha de emisión, subtotal, impuesto, total y moneda, además de ítems cuando aplique.
+                    </p>
+                </article>
+
+                <article class="p-6 rounded-2xl border border-gray-200 bg-white hover:border-emerald-400 hover:shadow-md transition">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center mb-4">03</div>
+                    <h3 class="font-bold text-gray-900 text-lg">Detección de Duplicados e Incongruencias</h3>
+                    <p class="text-sm text-gray-600 mt-2 leading-relaxed">
+                        Identifica facturas duplicadas en el lote o en el historial de la cuenta, diferencias entre subtotal + impuesto y total, fechas futuras o antiguas, montos en cero o datos faltantes.
+                    </p>
+                </article>
+
+                <article class="p-6 rounded-2xl border border-gray-200 bg-white hover:border-emerald-400 hover:shadow-md transition">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center mb-4">04</div>
+                    <h3 class="font-bold text-gray-900 text-lg">Diagnóstico Separado y Filtrable</h3>
+                    <p class="text-sm text-gray-600 mt-2 leading-relaxed">
+                        Consulta el detalle de facturas sin saturar la pantalla y abre las observaciones en una vista dedicada con filtros por severidad y tipo de hallazgo.
+                    </p>
+                </article>
+
+                <article class="p-6 rounded-2xl border border-gray-200 bg-white hover:border-emerald-400 hover:shadow-md transition">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center mb-4">05</div>
+                    <h3 class="font-bold text-gray-900 text-lg">Informes Listos en Excel</h3>
+                    <p class="text-sm text-gray-600 mt-2 leading-relaxed">
+                        Exporta facturas, ítems y resultados del lote en segundos sin transcripción manual para facilitar tus reportes y cierres.
+                    </p>
+                </article>
+
+                <article class="p-6 rounded-2xl border border-gray-200 bg-white hover:border-emerald-400 hover:shadow-md transition">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center mb-4">06</div>
+                    <h3 class="font-bold text-gray-900 text-lg">Cuenta Madre, Roles y Cupos</h3>
+                    <p class="text-sm text-gray-600 mt-2 leading-relaxed">
+                        Cada empresa opera bajo su propia cuenta aislada con rol Admin y usuarios operativos, control de cuota mensual y recarga con paquetes extra.
+                    </p>
+                </article>
+            </div>
+        </section>
+
+        <!-- Cómo Funciona -->
+        <section id="como-funciona" aria-labelledby="como-funciona-title" class="bg-emerald-50/40 py-20 border-y border-emerald-100/70">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="max-w-2xl mx-auto text-center mb-12">
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Paso a Paso</span>
+                    <h2 id="como-funciona-title" class="text-3xl font-extrabold text-gray-900 mt-2">¿Cómo funciona TusFacturasIA?</h2>
+                    <p class="text-gray-600 mt-2 text-sm sm:text-base">En tres pasos simples conviertes carpetas sueltas de documentos en información ordenada.</p>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-6 max-w-6xl mx-auto">
+                    <div class="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+                        <div class="text-xs font-extrabold uppercase text-emerald-600">Paso 1</div>
+                        <h3 class="text-lg font-bold text-gray-900 mt-1">Selecciona tu carpeta</h3>
+                        <p class="text-sm text-gray-600 mt-2">
+                            Indica el cliente y la fecha del lote y sube tus archivos PDF o imágenes de facturas y recibos.
+                        </p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+                        <div class="text-xs font-extrabold uppercase text-emerald-600">Paso 2</div>
+                        <h3 class="text-lg font-bold text-gray-900 mt-1">Extracción y auditoría automática</h3>
+                        <p class="text-sm text-gray-600 mt-2">
+                            El sistema extrae los datos de cada comprobante y revisa duplicados, cuadre de totales, fechas y campos faltantes.
+                        </p>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm">
+                        <div class="text-xs font-extrabold uppercase text-emerald-600">Paso 3</div>
+                        <h3 class="text-lg font-bold text-gray-900 mt-1">Revisa alertas y descarga Excel</h3>
+                        <p class="text-sm text-gray-600 mt-2">
+                            Verifica las facturas del lote, revisa las observaciones si las hay y descarga tu archivo Excel listo para usar.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Planes y Precios -->
+        <section id="planes" aria-labelledby="planes-title" class="bg-gray-50 py-20">
+            <div class="max-w-7xl mx-auto px-6">
+                <h2 id="planes-title" class="text-3xl sm:text-4xl font-extrabold text-center text-gray-900">Planes diseñados para tu negocio</h2>
+                <p class="text-center text-gray-600 mt-3 max-w-2xl mx-auto">
+                    Comienza gratis hasta 10 documentos o selecciona un plan mensual con cupo claro y recargas adicionales disponibles.
+                </p>
+
+                <!-- Aviso claro de vigencia mensual sin acumulación -->
+                <div class="max-w-6xl mx-auto mt-8 rounded-2xl bg-amber-50 border border-amber-200 px-5 py-4 text-xs sm:text-sm text-amber-950 flex items-start gap-3">
+                    <span class="font-extrabold text-amber-700 shrink-0 mt-0.5">IMPORTANTE:</span>
+                    <div class="leading-relaxed">
+                        <strong>Los documentos incluidos en los planes mensuales NO son acumulables entre meses.</strong>
+                        Si al cerrar el mes te quedan documentos disponibles sin procesar (por ejemplo, 50 documentos), esos documentos vencen al terminar el período y <strong>no pasan al siguiente mes</strong>. Los paquetes adicionales comprados sí se suman a tu saldo extra disponible según las reglas de tu cuenta.
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-8 mt-10 max-w-6xl mx-auto items-stretch">
+                    <!-- Plan Free -->
+                    <article class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 hover:border-emerald-500 transition flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block bg-emerald-50 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-full">Prueba Gratuita</span>
+                            <h3 class="text-xl font-bold text-gray-900 mt-3">Plan Free</h3>
+                            <p class="text-gray-500 text-sm mt-1">Prueba el sistema sin pago previo.</p>
+                            <div class="mt-6 text-4xl font-extrabold text-gray-900">$0 <span class="text-base font-normal text-gray-500">/prueba</span></div>
+                            <ul class="mt-6 space-y-3 text-sm text-gray-600">
+                                <li class="flex items-center">✓ Hasta 10 documentos cargados</li>
+                                <li class="flex items-center">✓ Carga por carpeta y exportación a Excel</li>
+                                <li class="flex items-center">✓ Detección de duplicados e incongruencias</li>
+                                <li class="flex items-center">✓ Ideal para evaluar antes de pagar</li>
+                            </ul>
+                        </div>
+                        <a asp-controller="Account" asp-action="Register" asp-route-plan="Plan Free"
+                           class="block text-center w-full mt-8 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-600 font-semibold py-3 rounded-xl transition">
+                            Empezar Gratis
+                        </a>
+                    </article>
+
+                    <!-- Plan PyME -->
+                    <article class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 hover:border-emerald-500 transition flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block bg-slate-100 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-full">Operación Mensual</span>
+                            <h3 class="text-xl font-bold text-gray-900 mt-3">Plan PyME</h3>
+                            <p class="text-gray-500 text-sm mt-1">Ideal para pequeñas empresas y emprendedores.</p>
+                            <div class="mt-6 text-4xl font-extrabold text-gray-900">$50 <span class="text-base font-normal text-gray-500">/mes</span></div>
+                            <ul class="mt-6 space-y-3 text-sm text-gray-600">
+                                <li class="flex items-center">✓ Hasta 500 documentos mensuales</li>
+                                <li class="flex items-center">✓ Sin acumulación al mes siguiente</li>
+                                <li class="flex items-center">✓ Recarga con paquetes de +300, +700 o +1,500 docs</li>
+                                <li class="flex items-center">✓ Exportación directa a Excel</li>
+                                <li class="flex items-center">✓ Soporte técnico estándar</li>
+                            </ul>
+                        </div>
+                        <a asp-controller="Account" asp-action="Register" asp-route-plan="Plan PyME"
+                           class="block text-center w-full mt-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl transition">
+                            Seleccionar Plan
+                        </a>
+                    </article>
+
+                    <!-- Plan Contador Pro -->
+                    <article class="bg-white p-8 rounded-2xl shadow-md border-2 border-emerald-600 relative flex flex-col justify-between">
+                        <div>
+                            <span class="absolute -top-3 right-6 bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded-full">Más Popular</span>
+                            <h3 class="text-xl font-bold text-gray-900">Plan Contador Pro</h3>
+                            <p class="text-gray-500 text-sm mt-1">Diseñado para despachos y contadores independientes.</p>
+                            <div class="mt-6 text-4xl font-extrabold text-gray-900">$100 <span class="text-base font-normal text-gray-500">/mes</span></div>
+                            <ul class="mt-6 space-y-3 text-sm text-gray-600">
+                                <li class="flex items-center">✓ Hasta 1,500 documentos mensuales</li>
+                                <li class="flex items-center">✓ Sin acumulación al mes siguiente</li>
+                                <li class="flex items-center">✓ Recarga con paquetes adicionales bajo demanda</li>
+                                <li class="flex items-center">✓ Múltiples usuarios / clientes</li>
+                                <li class="flex items-center">✓ Exportación a Excel y trazabilidad de lotes</li>
+                            </ul>
+                        </div>
+                        <a asp-controller="Account" asp-action="Register" asp-route-plan="Plan Contador Pro"
+                           class="block text-center w-full mt-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl shadow-md transition">
+                            Activar Paquete Pro
+                        </a>
+                    </article>
+                </div>
+
+                <!-- Paquetes Adicionales de Documentos -->
+                <div id="paquetes" class="mt-14 max-w-6xl mx-auto bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-6">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Ampliación de Cupo</span>
+                            <h3 class="text-xl font-bold text-gray-900 mt-1">Paquetes adicionales de documentos</h3>
+                            <p class="text-sm text-gray-600">¿Alcanzaste tu límite de documentos? Suma créditos extra cuando lo necesites (los cupos del plan mensual no se acumulan al cerrar el mes).</p>
+                        </div>
+                    </div>
+
+                    <div class="grid md:grid-cols-3 gap-6">
+                        <div class="rounded-xl border border-gray-200 hover:border-emerald-400 p-5 flex flex-col justify-between transition">
+                            <div>
+                                <div class="text-xs font-semibold uppercase text-gray-500">Paquete +300</div>
+                                <div class="text-2xl font-extrabold text-gray-900 mt-1">$20.00</div>
+                                <p class="text-sm font-semibold text-emerald-700 mt-1">+300 documentos adicionales</p>
+                            </div>
+                            <a asp-controller="Billing" asp-action="Checkout" asp-route-mode="PACK" asp-route-packCode="PACK_300"
+                               class="mt-4 block text-center py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                                Comprar +300 docs
+                            </a>
+                        </div>
+
+                        <div class="rounded-xl border border-gray-200 hover:border-emerald-400 p-5 flex flex-col justify-between transition">
+                            <div>
+                                <div class="text-xs font-semibold uppercase text-gray-500">Paquete +700</div>
+                                <div class="text-2xl font-extrabold text-gray-900 mt-1">$50.00</div>
+                                <p class="text-sm font-semibold text-emerald-700 mt-1">+700 documentos adicionales</p>
+                            </div>
+                            <a asp-controller="Billing" asp-action="Checkout" asp-route-mode="PACK" asp-route-packCode="PACK_700"
+                               class="mt-4 block text-center py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                                Comprar +700 docs
+                            </a>
+                        </div>
+
+                        <div class="rounded-xl border border-emerald-300 hover:border-emerald-500 bg-emerald-50/20 p-5 flex flex-col justify-between transition">
+                            <div>
+                                <div class="text-xs font-semibold uppercase text-emerald-700">Paquete +1,500</div>
+                                <div class="text-2xl font-extrabold text-gray-900 mt-1">$75.00</div>
+                                <p class="text-sm font-semibold text-emerald-700 mt-1">+1,500 documentos adicionales</p>
+                            </div>
+                            <a asp-controller="Billing" asp-action="Checkout" asp-route-mode="PACK" asp-route-packCode="PACK_1500"
+                               class="mt-4 block text-center py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                                Comprar +1,500 docs
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-gray-200 bg-white py-8">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-500">
+            <div class="font-semibold text-gray-700">
+                TusFacturas<span class="text-emerald-600">IA</span> · Extracción y validación inteligente de facturas
+            </div>
+            <div>
+                © @DateTime.UtcNow.Year TusFacturasIA. Todos los derechos reservados.
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        document.getElementById('mobileMenuBtn')?.addEventListener('click', function () {
+            document.getElementById('mobileMenu')?.classList.toggle('hidden');
+        });
+    </script>
+</body>
+</html>

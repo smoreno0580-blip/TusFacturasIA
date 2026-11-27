@@ -1,0 +1,464 @@
+﻿@using System.Security.Claims
+@using InvoiceExtractor.Core.Entities
+@using InvoiceExtractor.Core.Interfaces
+@using InvoiceExtractor.Infrastructure.Data
+@using InvoiceExtractor.Infrastructure.Services
+@using Microsoft.EntityFrameworkCore
+@inject SuperAdminService SuperAdminService
+@inject AppDbContext DbContext
+@inject ICurrentUserService CurrentUser
+@inject SubscriptionQuotaService QuotaService
+
+@{
+    var isAuthenticated = User?.Identity?.IsAuthenticated == true;
+    var userName = User?.Identity?.Name ?? "Usuario";
+    var userRole = User?.FindFirstValue(ClaimTypes.Role) ?? UserRoles.User;
+    var accountName = User?.FindFirstValue("AccountName") ?? "Cuenta Madre";
+    var isAdmin = string.Equals(userRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase);
+
+    string? companyLogoUrl = null;
+    var isSuperAdmin = false;
+    var pendingPaymentsCount = 0;
+
+    var daysRemainingInMonth = 0;
+    var showMonthEndWarning = false;
+    var remainingPlanDocsForBanner = 0;
+
+    if (isAuthenticated)
+    {
+        if (CurrentUser.AccountId > 0)
+        {
+            var accountInfo = await DbContext.Accounts
+                .AsNoTracking()
+                .Where(a => a.Id == CurrentUser.AccountId)
+                .Select(a => new { a.Name, a.LogoPath, a.UpdatedAt })
+                .FirstOrDefaultAsync();
+
+            if (accountInfo is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(accountInfo.Name))
+                    accountName = accountInfo.Name;
+
+                if (!string.IsNullOrWhiteSpace(accountInfo.LogoPath))
+                {
+                    long cacheBust = 0;
+                    if (accountInfo.UpdatedAt.HasValue)
+                    {
+                        cacheBust = accountInfo.UpdatedAt.Value.Ticks;
+                    }
+                    companyLogoUrl = $"{accountInfo.LogoPath}?v={cacheBust}";
+                }
+            }
+        }
+
+        daysRemainingInMonth = QuotaService.GetDaysRemainingInCurrentMonthUtc();
+        var quota = await QuotaService.GetCurrentAccountQuotaAsync();
+        int monthlyLimitVal = quota?.MonthlyLimit ?? 0;
+        int usedThisMonthVal = quota?.UsedThisMonth ?? 0;
+        int diffDocs = monthlyLimitVal - usedThisMonthVal;
+        remainingPlanDocsForBanner = diffDocs > 0 ? diffDocs : 0;
+        showMonthEndWarning = daysRemainingInMonth <= 5 && remainingPlanDocsForBanner > 0;
+
+        isSuperAdmin = await SuperAdminService.IsCurrentUserSuperAdminAsync();
+        if (isSuperAdmin)
+        {
+            pendingPaymentsCount = await DbContext.CreditTransactions
+                .IgnoreQueryFilters()
+                .CountAsync(t => t.Status == "PENDING" &&
+                              (t.TransactionType == "PACK_PURCHASE" || t.TransactionType == "PLAN_SUBSCRIPTION"));
+        }
+    }
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+
+    string SideNavClass(string controller, string? action = null)
+    {
+        var active = string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+                     && (action == null || string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase));
+
+        return active
+            ? "flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-800 font-semibold text-sm border border-emerald-200/80 transition"
+            : "flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/60 font-medium text-sm transition";
+    }
+}
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - TusFacturasIA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>
+        #leftSidebar {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+            #leftSidebar::-webkit-scrollbar {
+                display: none;
+            }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col overflow-x-hidden">
+    @if (isAuthenticated)
+    {
+        <div class="min-h-screen flex flex-1">
+            <!-- Overlay móvil para el menú lateral -->
+            <div id="sidebarOverlay"
+                 onclick="closeSidebar()"
+                 class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+            <!-- Menú lateral izquierdo responsive -->
+            <aside id="leftSidebar"
+                   class="fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] bg-white border-r border-slate-200/90 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out overflow-y-auto">
+                <div>
+                    <!-- Marca en Sidebar -->
+                    <div class="h-20 px-5 border-b border-slate-100 flex items-center justify-between">
+                        <a asp-controller="BatchInvoices" asp-action="Index"
+                           onclick="closeSidebar()"
+                           class="flex items-center gap-2.5 group">
+                            <span class="w-9 h-9 rounded-xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-sm shadow-emerald-600/20 group-hover:bg-emerald-700 transition">
+                                F
+                            </span>
+                            <span class="text-xl font-extrabold tracking-tight text-slate-900">
+                                TusFacturas<span class="text-emerald-600">IA</span>
+                            </span>
+                        </a>
+
+                        <button type="button"
+                                onclick="closeSidebar()"
+                                class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                                aria-label="Cerrar menú">
+                            ✕
+                        </button>
+                    </div>
+
+                    <!-- Enlaces del menú izquierdo -->
+                    <nav class="p-4 space-y-4" aria-label="Navegación lateral">
+                        <div class="space-y-1">
+                            <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                Facturación por Lotes
+                            </div>
+
+                            <a asp-controller="BatchInvoices" asp-action="Index"
+                               onclick="closeSidebar()"
+                               class="@SideNavClass("BatchInvoices", "Index")">
+                                <span>Lotes e Informes</span>
+                            </a>
+
+                            <a asp-controller="BatchInvoices" asp-action="Upload"
+                               onclick="closeSidebar()"
+                               class="@SideNavClass("BatchInvoices", "Upload")">
+                                <span>Cargar Carpeta</span>
+                            </a>
+
+                            <a asp-controller="Clients" asp-action="Index"
+                               onclick="closeSidebar()"
+                               class="@SideNavClass("Clients", "Index")">
+                                <span>Clientes</span>
+                            </a>
+                        </div>
+
+                        <div class="space-y-1">
+                            <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                Planes y Cuenta
+                            </div>
+
+                            <a asp-controller="Billing" asp-action="Checkout"
+                               onclick="closeSidebar()"
+                               class="@SideNavClass("Billing", "Checkout")">
+                                <span>Planes y Paquetes</span>
+                            </a>
+
+                            @if (isAdmin)
+                            {
+                                <a asp-controller="Account" asp-action="Company"
+                                   onclick="closeSidebar()"
+                                   class="@SideNavClass("Account", "Company")">
+                                    <span>Mi Empresa</span>
+                                </a>
+
+                                <a asp-controller="Account" asp-action="Users"
+                                   onclick="closeSidebar()"
+                                   class="@SideNavClass("Account", "Users")">
+                                    <span>Usuarios Cuenta</span>
+                                </a>
+                            }
+                        </div>
+
+                        @if (isSuperAdmin)
+                        {
+                            <div class="space-y-1">
+                                <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                    SuperAdmin
+                                </div>
+
+                                <a asp-controller="AdminBilling" asp-action="Index"
+                                   onclick="closeSidebar()"
+                                   class="@(string.Equals(currentController, "AdminBilling", StringComparison.OrdinalIgnoreCase) ? "flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 font-semibold text-sm transition" : "flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-amber-800 bg-amber-50/80 border border-amber-200 font-semibold text-sm hover:bg-amber-100 transition")">
+                                    <span>Administración</span>
+                                    @if (pendingPaymentsCount > 0)
+                                    {
+                                        <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-600 text-white shrink-0">
+                                            @pendingPaymentsCount
+                                        </span>
+                                    }
+                                </a>
+                            </div>
+                        }
+                    </nav>
+                </div>
+
+                <!-- Resumen de cuenta y logo en la base del menú -->
+                <div class="p-3.5 border-t border-slate-100 space-y-2.5">
+                    <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs space-y-2.5">
+                        @if (!string.IsNullOrWhiteSpace(companyLogoUrl))
+                        {
+                            <div class="w-full h-14 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center p-1.5 overflow-hidden">
+                                <img src="@companyLogoUrl"
+                                     alt="@accountName"
+                                     class="max-h-full max-w-full object-contain" />
+                            </div>
+                        }
+                        <div class="min-w-0">
+                            <div class="font-semibold text-slate-800 truncate">@accountName</div>
+                            <div class="text-slate-500 mt-0.5 truncate">@userName · @userRole</div>
+                        </div>
+                    </div>
+
+                    <div class="px-2 text-[11px] leading-snug text-slate-500">
+                        Cupos mensuales vigentes solo en el mes en curso (sin acumulación al mes siguiente).
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Columna derecha: Barra superior + Aviso de fin de mes + Contenido + Footer -->
+            <div class="flex-1 min-w-0 flex flex-col lg:pl-64">
+                <header class="bg-white/95 backdrop-blur border-b border-slate-200/80 sticky top-0 z-20">
+                    <div class="px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button type="button"
+                                    onclick="toggleSidebar()"
+                                    class="lg:hidden p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shrink-0"
+                                    aria-label="Abrir menú lateral">
+                                ☰
+                            </button>
+
+                            <span class="text-base font-semibold text-slate-800 truncate">
+                                @ViewData["Title"]
+                            </span>
+                        </div>
+
+                        <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+                            @if (!string.IsNullOrWhiteSpace(companyLogoUrl))
+                            {
+                                <div class="h-14 max-w-[200px] rounded-xl bg-white border border-slate-200/90 shadow-xs px-2.5 py-1 flex items-center justify-center shrink-0">
+                                    <img src="@companyLogoUrl"
+                                         alt="@accountName"
+                                         title="@accountName"
+                                         class="max-h-12 max-w-[180px] w-auto object-contain" />
+                                </div>
+                            }
+
+                            <div class="hidden sm:block text-right leading-tight">
+                                <div class="text-sm font-semibold text-slate-900 max-w-[180px] truncate">@userName</div>
+                                <div class="text-xs text-slate-500 flex items-center justify-end gap-1.5 mt-0.5">
+                                    <span class="max-w-[140px] truncate">@accountName</span>
+                                    <span>·</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                                        @userRole
+                                    </span>
+                                </div>
+                            </div>
+
+                            <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <button type="submit"
+                                        class="px-3 sm:px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-semibold transition">
+                                    Salir
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </header>
+
+                @if (showMonthEndWarning)
+                {
+                    <div class="bg-amber-50 border-b border-amber-200/90 px-4 sm:px-6 lg:px-8 py-3 text-xs sm:text-sm text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                        <div class="leading-relaxed">
+                            <span class="font-bold text-amber-900">
+                                Cierre de mes en @daysRemainingInMonth @(daysRemainingInMonth == 1 ? "día" : "días"):
+                            </span>
+                            Tienes <span class="font-bold">@remainingPlanDocsForBanner</span> documento(s) disponible(s) de tu plan mensual. Recuerda que los documentos del plan mensual <span class="font-semibold underline">no son acumulables</span> para el mes siguiente.
+                        </div>
+                        <a asp-controller="BatchInvoices" asp-action="Upload"
+                           class="font-semibold text-amber-900 hover:text-amber-950 underline shrink-0">
+                            Cargar carpeta ahora
+                        </a>
+                    </div>
+                }
+
+                <main class="flex-1 min-w-0">
+                    @RenderBody()
+                </main>
+
+                <footer class="bg-white border-t border-slate-200/80 mt-12">
+                    <div class="px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+                        <div>
+                            <span class="font-semibold text-slate-700">TusFacturas<span class="text-emerald-600">IA</span></span> · Extracción Inteligente de Facturas
+                        </div>
+                        <div>
+                            &copy; @DateTime.UtcNow.Year - <a asp-controller="Home" asp-action="Privacy" class="hover:text-emerald-700 underline-offset-2 hover:underline">Privacidad</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </div>
+
+        <script>
+            function openSidebar() {
+                const sidebar = document.getElementById('leftSidebar');
+                const overlay = document.getElementById('sidebarOverlay');
+                sidebar?.classList.remove('-translate-x-full');
+                overlay?.classList.remove('hidden');
+            }
+
+            function closeSidebar() {
+                const sidebar = document.getElementById('leftSidebar');
+                const overlay = document.getElementById('sidebarOverlay');
+                sidebar?.classList.add('-translate-x-full');
+                overlay?.classList.add('hidden');
+            }
+
+            function toggleSidebar() {
+                const sidebar = document.getElementById('leftSidebar');
+                if (sidebar?.classList.contains('-translate-x-full')) {
+                    openSidebar();
+                } else {
+                    closeSidebar();
+                }
+            }
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') {
+                    closeSidebar();
+                }
+            });
+        </script>
+    }
+    else
+    {
+        <main class="flex-1 min-w-0">
+            @RenderBody()
+        </main>
+
+        <footer class="bg-white border-t border-slate-200/80 mt-12">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+                <div>
+                    <span class="font-semibold text-slate-700">TusFacturas<span class="text-emerald-600">IA</span></span> · Extracción Inteligente de Facturas
+                </div>
+                <div>
+                    &copy; @DateTime.UtcNow.Year - <a asp-controller="Home" asp-action="Privacy" class="hover:text-emerald-700 underline-offset-2 hover:underline">Privacidad</a>
+                </div>
+            </div>
+        </footer>
+    }
+
+    <!-- Indicador de procesamiento en pantalla -->
+    <div id="globalProcessingOverlay"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs px-4"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="processingTitle">
+        <div class="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 text-center space-y-4">
+            <div class="mx-auto h-12 w-12 rounded-full border-4 border-emerald-100 border-t-emerald-600 animate-spin"></div>
+
+            <div class="space-y-1">
+                <h2 id="processingTitle" class="text-lg font-extrabold text-slate-900">
+                    Procesando información...
+                </h2>
+                <p id="processingSubtitle" class="text-sm text-slate-600">
+                    Extrayendo y validando datos en TusFacturasIA. Esto puede tomar unos segundos.
+                </p>
+                <p id="processingFileCount" class="hidden text-xs font-semibold text-emerald-700 pt-1"></p>
+            </div>
+
+            <p class="text-xs text-slate-400">
+                Por favor, no cierres ni recargues esta ventana hasta que finalice.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const overlay = document.getElementById('globalProcessingOverlay');
+            const titleEl = document.getElementById('processingTitle');
+            const subtitleEl = document.getElementById('processingSubtitle');
+            const countEl = document.getElementById('processingFileCount');
+
+            if (!overlay) return;
+
+            window.showProcessingOverlay = function (options) {
+                const opts = options || {};
+                if (titleEl && opts.title) titleEl.textContent = opts.title;
+                if (subtitleEl && opts.subtitle) subtitleEl.textContent = opts.subtitle;
+
+                if (countEl) {
+                    if (typeof opts.fileCount === 'number' && opts.fileCount > 0) {
+                        countEl.textContent = `Archivos seleccionados: ${opts.fileCount}`;
+                        countEl.classList.remove('hidden');
+                    } else {
+                        countEl.textContent = '';
+                        countEl.classList.add('hidden');
+                    }
+                }
+
+                overlay.classList.remove('hidden');
+                overlay.classList.add('flex');
+            };
+
+            window.hideProcessingOverlay = function () {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            };
+
+            document.addEventListener('submit', function (event) {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement)) return;
+                if (form.dataset.processingOverlay !== 'true') return;
+                if (!form.checkValidity()) return;
+
+                const fileInputs = form.querySelectorAll('input[type="file"]');
+                let totalFiles = 0;
+                fileInputs.forEach(input => {
+                    if (input.files && input.files.length > 0) {
+                        totalFiles += input.files.length;
+                    }
+                });
+
+                window.showProcessingOverlay({
+                    title: form.dataset.processingTitle || 'Procesando documentos...',
+                    subtitle: form.dataset.processingSubtitle || 'Analizando facturas y preparando el resultado.',
+                    fileCount: totalFiles > 0 ? totalFiles : undefined
+                });
+
+                const submitButtons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+                submitButtons.forEach(btn => {
+                    btn.disabled = true;
+                    btn.classList.add('opacity-60', 'cursor-not-allowed');
+                });
+            }, true);
+
+            window.addEventListener('pageshow', function () {
+                window.hideProcessingOverlay();
+            });
+        })();
+    </script>
+
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
