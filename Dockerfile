@@ -3,7 +3,7 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
 # Copia archivos de solución y proyectos para aprovechar caché de restauración
-COPY ["InvoiceExtractor.sln", "./"]
+COPY ["InvoiceExtractorIA.sln", "./"]
 COPY ["InvoiceExtractor.Core/InvoiceExtractor.Core.csproj", "InvoiceExtractor.Core/"]
 COPY ["InvoiceExtractor.Infrastructure/InvoiceExtractor.Infrastructure.csproj", "InvoiceExtractor.Infrastructure/"]
 COPY ["InvoiceExtractor.Web/InvoiceExtractor.Web.csproj", "InvoiceExtractor.Web/"]
