@@ -33,9 +33,82 @@ namespace InvoiceExtractor.Infrastructure.Data
         public DbSet<SuperAdmin> SuperAdmins => Set<SuperAdmin>();
         public DbSet<AiModelConfig> AiModelConfigs => Set<AiModelConfig>();
 
+        public DbSet<TutorialStep> TutorialSteps => Set<TutorialStep>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<TutorialStep>(entity =>
+            {
+                entity.ToTable("TutorialSteps");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.ModuleKey).HasMaxLength(64).IsRequired();
+                entity.Property(e => e.ModuleLabel).HasMaxLength(100).IsRequired();
+                entity.Property(e => e.Title).HasMaxLength(160).IsRequired();
+                entity.Property(e => e.Description).IsRequired();
+                entity.Property(e => e.TipText).HasMaxLength(300);
+                entity.Property(e => e.TargetRoute).HasMaxLength(160);
+                entity.Property(e => e.TargetRole).HasMaxLength(32).IsRequired();
+
+                entity.HasData(
+                    new TutorialStep
+                    {
+                        Id = 1,
+                        ModuleKey = "BatchInvoices",
+                        ModuleLabel = "Lotes e Informes",
+                        StepOrder = 1,
+                        Title = "Revisión de KPIs y lotes procesados",
+                        Description = "Consulta en el panel principal los lotes procesados, facturas exitosas, excepciones detectadas y documentos disponibles por cliente.",
+                        TipText = "Filtra por cliente y período antes de descargar el consolidado contable.",
+                        TargetRoute = "/BatchInvoices",
+                        TargetRole = "All",
+                        IsActive = true,
+                        UpdatedAt = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc)
+                    },
+                    new TutorialStep
+                    {
+                        Id = 2,
+                        ModuleKey = "UploadFolder",
+                        ModuleLabel = "Cargar Carpeta y Lote Manual",
+                        StepOrder = 2,
+                        Title = "Carga masiva de carpeta o registro manual",
+                        Description = "Usa '+ Cargar Carpeta' para enviar múltiples facturas de una vez o '+ Lote manual' cuando necesites ingresar o corregir un lote puntual.",
+                        TipText = "Revisa las excepciones detectadas para validar montos atípicos o datos faltantes.",
+                        TargetRoute = "/BatchInvoices",
+                        TargetRole = "All",
+                        IsActive = true,
+                        UpdatedAt = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc)
+                    },
+                    new TutorialStep
+                    {
+                        Id = 3,
+                        ModuleKey = "Reports",
+                        ModuleLabel = "Consolidado Mensual (.xlsx)",
+                        StepOrder = 3,
+                        Title = "Generación de reporte consolidado por cliente",
+                        Description = "Selecciona el cliente, mes y año en Cierre y Reporte Contable para exportar el archivo Excel consolidado.",
+                        TipText = "Verifica que los lotes del mes estén procesados antes de exportar.",
+                        TargetRoute = "/BatchInvoices",
+                        TargetRole = "Admin",
+                        IsActive = true,
+                        UpdatedAt = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc)
+                    },
+                    new TutorialStep
+                    {
+                        Id = 4,
+                        ModuleKey = "SuperAdmin",
+                        ModuleLabel = "Administración SuperAdmin",
+                        StepOrder = 4,
+                        Title = "Actualización del tutorial digital",
+                        Description = "Desde el menú SUPERADMIN > Administración puedes crear, editar, reordenar o desactivar los pasos de este tutorial sin redesplegar el código.",
+                        TipText = "Los cambios guardados se reflejan de inmediato en la guía de usuario.",
+                        TargetRoute = "/Admin",
+                        TargetRole = "SuperAdmin",
+                        IsActive = true,
+                        UpdatedAt = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc)
+                    }
+                );
+            });
 
             // 0. ie_accounts (Cuenta madre / Firma contable)
             modelBuilder.Entity<Account>(entity =>

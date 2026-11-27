@@ -1,0 +1,201 @@
+﻿@using System.Text
+@using System.Text.Json
+@using InvoiceExtractor.Core.Entities
+@using InvoiceExtractor.Core.Interfaces
+@using InvoiceExtractor.Infrastructure.Services
+@inject ITutorialService TutorialService
+@inject SuperAdminService SuperAdminService
+
+@{
+    var isSuperAdmin = await SuperAdminService.IsCurrentUserSuperAdminAsync();
+    var effectiveRole = isSuperAdmin
+        ? "SuperAdmin"
+        : (User.IsInRole(UserRoles.Admin) ? UserRoles.Admin : UserRoles.User);
+
+    var steps = await TutorialService.GetActiveStepsAsync(effectiveRole);
+    var jsonOptions = new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = null
+    };
+    var stepsJson = JsonSerializer.Serialize(steps, jsonOptions);
+    var stepsBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(stepsJson));
+}
+
+<div id="tutorialModal"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="tutorialModalTitle"
+     data-steps-b64="@stepsBase64">
+    <div class="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between bg-emerald-700 px-6 py-4 text-white">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Guía interactiva</p>
+                <h2 id="tutorialModalTitle" class="text-lg font-extrabold">Tutorial Digital · TusFacturasIA</h2>
+            </div>
+            <button type="button"
+                    onclick="closeTutorialModal()"
+                    class="rounded-lg px-2.5 py-1 text-sm font-bold text-white hover:bg-emerald-600 transition"
+                    aria-label="Cerrar tutorial">
+                ✕
+            </button>
+        </div>
+
+        <div id="tutorialEmptyState" class="hidden p-6 text-sm text-slate-600 space-y-3">
+            <p>No hay pasos activos disponibles en el tutorial para tu rol actual.</p>
+            @if (isSuperAdmin)
+            {
+                <p class="text-xs text-slate-500">
+                    Puedes crear o activar pasos desde el formulario de esta misma pantalla o ejecutar el script <code>INSERT</code> en Supabase.
+                </p>
+            }
+        </div>
+
+        <div id="tutorialContentState" class="hidden p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2 text-xs">
+                <span id="tutorialStepCounter" class="font-bold text-emerald-700"></span>
+                <span id="tutorialModuleBadge" class="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700"></span>
+            </div>
+
+            <h3 id="tutorialStepTitle" class="text-xl font-extrabold text-slate-900"></h3>
+            <p id="tutorialStepDescription" class="text-sm leading-relaxed text-slate-700"></p>
+
+            <div id="tutorialTipBox" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950">
+                <span class="font-bold">Consejo:</span> <span id="tutorialStepTip"></span>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <div class="flex items-center gap-2">
+                    <button type="button"
+                            id="btnPrevStep"
+                            onclick="changeTutorialStep(-1)"
+                            class="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                        Anterior
+                    </button>
+                    <button type="button"
+                            id="btnNextStep"
+                            onclick="changeTutorialStep(1)"
+                            class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition">
+                        Siguiente
+                    </button>
+                </div>
+
+                <a id="tutorialTargetLink"
+                   href="/BatchInvoices"
+                   onclick="closeTutorialModal()"
+                   class="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline">
+                    Ir a la sección →
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const modal = document.getElementById('tutorialModal');
+        const emptyEl = document.getElementById('tutorialEmptyState');
+        const contentEl = document.getElementById('tutorialContentState');
+
+        let stepsData = [];
+        try {
+            const b64 = modal ? (modal.getAttribute('data-steps-b64') || '') : '';
+            if (b64) {
+                const binaryStr = atob(b64);
+                const bytes = new Uint8Array(binaryStr.length);
+                for (let i = 0; i < binaryStr.length; i++) {
+                    bytes[i] = binaryStr.charCodeAt(i);
+                }
+                const decodedJson = new TextDecoder('utf-8').decode(bytes);
+                const parsed = JSON.parse(decodedJson);
+                if (Array.isArray(parsed)) {
+                    stepsData = parsed;
+                }
+            }
+        } catch (err) {
+            console.error('Error cargando pasos del tutorial:', err);
+            stepsData = [];
+        }
+
+        let currentIndex = 0;
+
+        function renderTutorialStep() {
+            if (!Array.isArray(stepsData) || stepsData.length === 0) {
+                emptyEl?.classList.remove('hidden');
+                contentEl?.classList.add('hidden');
+                return;
+            }
+
+            emptyEl?.classList.add('hidden');
+            contentEl?.classList.remove('hidden');
+
+            const s = stepsData[currentIndex];
+            if (!s) return;
+
+            const title = s.Title ?? s.title ?? '';
+            const description = s.Description ?? s.description ?? '';
+            const moduleLabel = s.ModuleLabel ?? s.moduleLabel ?? s.ModuleKey ?? s.moduleKey ?? 'General';
+            const tipText = s.TipText ?? s.tipText ?? '';
+            const targetRoute = s.TargetRoute ?? s.targetRoute ?? '';
+
+            const counterEl = document.getElementById('tutorialStepCounter');
+            const badgeEl = document.getElementById('tutorialModuleBadge');
+            const titleEl = document.getElementById('tutorialStepTitle');
+            const descEl = document.getElementById('tutorialStepDescription');
+            const tipBox = document.getElementById('tutorialTipBox');
+            const tipEl = document.getElementById('tutorialStepTip');
+            const linkEl = document.getElementById('tutorialTargetLink');
+            const prevBtn = document.getElementById('btnPrevStep');
+            const nextBtn = document.getElementById('btnNextStep');
+
+            if (counterEl) counterEl.textContent = `Paso ${currentIndex + 1} de ${stepsData.length}`;
+            if (badgeEl) badgeEl.textContent = moduleLabel;
+            if (titleEl) titleEl.textContent = title;
+            if (descEl) descEl.textContent = description;
+
+            if (tipBox && tipEl) {
+                if (tipText && String(tipText).trim().length > 0) {
+                    tipEl.textContent = tipText;
+                    tipBox.classList.remove('hidden');
+                } else {
+                    tipEl.textContent = '';
+                    tipBox.classList.add('hidden');
+                }
+            }
+
+            if (linkEl) {
+                if (targetRoute && String(targetRoute).trim().length > 0) {
+                    linkEl.href = targetRoute;
+                    linkEl.classList.remove('hidden');
+                } else {
+                    linkEl.classList.add('hidden');
+                }
+            }
+
+            if (prevBtn) prevBtn.disabled = currentIndex === 0;
+            if (nextBtn) nextBtn.disabled = currentIndex === stepsData.length - 1;
+        }
+
+        window.openTutorialModal = function () {
+            currentIndex = 0;
+            renderTutorialStep();
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeTutorialModal = function () {
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.changeTutorialStep = function (delta) {
+            const nextIndex = currentIndex + delta;
+            if (nextIndex >= 0 && nextIndex < stepsData.length) {
+                currentIndex = nextIndex;
+                renderTutorialStep();
+            }
+        };
+    })();
+</script>

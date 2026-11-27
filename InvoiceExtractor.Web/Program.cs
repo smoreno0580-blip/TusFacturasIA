@@ -48,6 +48,8 @@ builder.Services.AddScoped<SuperAdminService>();
 builder.Services.AddScoped<BatchObservationService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AiModelConfigService>();
+builder.Services.AddScoped<ITutorialService, TutorialService>();
+
 // Límites para carga de carpetas con múltiples PDFs e imágenes
 builder.Services.Configure<FormOptions>(options =>
 {

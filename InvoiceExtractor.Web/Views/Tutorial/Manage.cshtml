@@ -1,0 +1,161 @@
+﻿@model InvoiceExtractor.Core.Entities.TutorialStep
+@using InvoiceExtractor.Core.Entities
+@{
+    ViewData["Title"] = "Gestionar Tutorial Digital";
+    var steps = ViewBag.Steps as IReadOnlyList<TutorialStep> ?? Array.Empty<TutorialStep>();
+    var statusMessage = ViewBag.StatusMessage as string;
+}
+
+<div class="px-4 sm:px-6 lg:px-8 py-6 max-w-6xl mx-auto space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900">
+                SuperAdmin
+            </span>
+            <h1 class="text-2xl font-extrabold text-slate-900 mt-1">Editor del Tutorial Digital</h1>
+            <p class="text-sm text-slate-600">Crea, edita, ordena o activa/desactiva los pasos de guía para los usuarios.</p>
+        </div>
+
+        <button type="button"
+                onclick="openTutorialModal()"
+                class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shrink-0">
+            Ver tutorial como usuario
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(statusMessage))
+    {
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-900">
+            @statusMessage
+        </div>
+    }
+
+    <form asp-controller="Tutorial" asp-action="Save" method="post"
+          class="rounded-2xl bg-white border border-slate-200/90 shadow-xs p-6 space-y-4">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+                <label asp-for="StepOrder" class="block text-xs font-bold text-slate-700 mb-1">Orden</label>
+                <input asp-for="StepOrder" type="number" min="1"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="ModuleLabel" class="block text-xs font-bold text-slate-700 mb-1">Módulo visible</label>
+                <input asp-for="ModuleLabel" type="text" placeholder="Lotes e Informes"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="ModuleKey" class="block text-xs font-bold text-slate-700 mb-1">Clave de módulo</label>
+                <input asp-for="ModuleKey" type="text" placeholder="BatchInvoices"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="TargetRole" class="block text-xs font-bold text-slate-700 mb-1">Rol destino</label>
+                <select asp-for="TargetRole"
+                        class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:border-emerald-600 focus:outline-none">
+                    <option value="All">Todos los usuarios</option>
+                    <option value="Admin">Admin y SuperAdmin</option>
+                    <option value="SuperAdmin">Solo SuperAdmin</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label asp-for="Title" class="block text-xs font-bold text-slate-700 mb-1">Título del paso</label>
+                <input asp-for="Title" type="text" required
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+            </div>
+
+            <div>
+                <label asp-for="TargetRoute" class="block text-xs font-bold text-slate-700 mb-1">Ruta asociada (opcional)</label>
+                <input asp-for="TargetRoute" type="text" placeholder="/BatchInvoices"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+            </div>
+        </div>
+
+        <div>
+            <label asp-for="Description" class="block text-xs font-bold text-slate-700 mb-1">Descripción / Instrucción</label>
+            <textarea asp-for="Description" rows="3" required
+                      class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            <div class="md:col-span-2">
+                <label asp-for="TipText" class="block text-xs font-bold text-slate-700 mb-1">Consejo rápido (opcional)</label>
+                <input asp-for="TipText" type="text"
+                       class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none" />
+            </div>
+
+            <div class="pt-5">
+                <label class="inline-flex items-center gap-2 text-sm font-semibold text-slate-800 cursor-pointer">
+                    <input asp-for="IsActive" type="checkbox" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                    Paso activo
+                </label>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button type="submit"
+                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                Guardar paso
+            </button>
+            <a asp-controller="Tutorial" asp-action="Manage"
+               class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+                Nuevo paso (limpiar)
+            </a>
+        </div>
+    </form>
+
+    <div class="rounded-2xl bg-white border border-slate-200/90 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3">Orden</th>
+                        <th class="px-4 py-3">Módulo</th>
+                        <th class="px-4 py-3">Título</th>
+                        <th class="px-4 py-3">Rol</th>
+                        <th class="px-4 py-3">Estado</th>
+                        <th class="px-4 py-3 text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var step in steps)
+                    {
+                        <tr class="hover:bg-slate-50/60">
+                            <td class="px-4 py-3 font-bold text-slate-800">@step.StepOrder</td>
+                            <td class="px-4 py-3 text-slate-700">@step.ModuleLabel</td>
+                            <td class="px-4 py-3 font-semibold text-slate-900">@step.Title</td>
+                            <td class="px-4 py-3 text-slate-600">@step.TargetRole</td>
+                            <td class="px-4 py-3">
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold @(step.IsActive ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600")">
+                                    @(step.IsActive ? "Activo" : "Inactivo")
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                                <a asp-controller="Tutorial" asp-action="Manage" asp-route-editId="@step.Id"
+                                   class="text-xs font-bold text-emerald-700 hover:underline">
+                                    Editar
+                                </a>
+                                <form asp-controller="Tutorial" asp-action="Delete" asp-route-id="@step.Id" method="post" class="inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit"
+                                            onclick="return confirm('¿Eliminar este paso del tutorial?');"
+                                            class="text-xs font-bold text-rose-600 hover:underline">
+                                        Eliminar
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

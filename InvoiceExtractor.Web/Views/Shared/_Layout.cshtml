@@ -207,6 +207,12 @@
                                         </span>
                                     }
                                 </a>
+
+                                <a asp-controller="Tutorial" asp-action="Manage"
+                                   onclick="closeSidebar()"
+                                   class="@SideNavClass("Tutorial", "Manage")">
+                                    <span>Editar Tutorial</span>
+                                </a>
                             </div>
                         }
                     </nav>
@@ -273,6 +279,12 @@
                                     </span>
                                 </div>
                             </div>
+
+                            <button type="button"
+                                    onclick="openTutorialModal()"
+                                    class="px-3 sm:px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold transition shrink-0">
+                                Tutorial
+                            </button>
 
                             <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
                                 @Html.AntiForgeryToken()
@@ -345,6 +357,7 @@
             document.addEventListener('keydown', function (event) {
                 if (event.key === 'Escape') {
                     closeSidebar();
+                    closeTutorialModal?.();
                 }
             });
         </script>
@@ -365,6 +378,11 @@
                 </div>
             </div>
         </footer>
+    }
+
+    @if (isAuthenticated)
+    {
+        <partial name="_TutorialModal" />
     }
 
     <!-- Indicador de procesamiento en pantalla -->
