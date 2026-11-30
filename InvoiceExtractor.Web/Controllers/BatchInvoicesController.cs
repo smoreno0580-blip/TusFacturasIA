@@ -756,7 +756,16 @@ namespace InvoiceExtractor.Web.Controllers
                     return RedirectToAction(nameof(Index));
                 }
             }
+            var quota = await _quotaService.GetCurrentAccountQuotaAsync();
+            int extraPack = Math.Max(0, quota?.ExtraCreditsBalance ?? 0);
+            int monthlyRem = Math.Max(0, (quota?.MonthlyLimit ?? 0) - (quota?.UsedThisMonth ?? 0));
+            int availableDocs = quota?.TotalAvailable ?? (monthlyRem + extraPack);
 
+            if (availableDocs <= 0)
+            {
+                TempData["ErrorMessage"] = "No tienes documentos disponibles ni un paquete activo para crear lotes manuales.";
+                return RedirectToAction(nameof(Index));
+            }
             var resolvedClientName = selectedClient?.Name ?? clientName?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(resolvedClientName))
             {

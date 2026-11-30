@@ -52,6 +52,8 @@
             // Evita fallos si ViewBag.Quota tiene otra estructura
         }
     }
+
+    var canCreateManualBatch = totalAvailableDocs > 0;
 }
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -66,6 +68,20 @@
     {
         <div class="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
             @errMsg
+        </div>
+    }
+
+    @if (!canCreateManualBatch)
+    {
+        <div class="rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3.5 text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <strong class="font-bold text-amber-900">Sin documentos disponibles:</strong>
+                El ingreso de <strong>+ Lote manual</strong> está bloqueado porque no tienes documentos disponibles ni paquetes activos.
+            </div>
+            <a asp-controller="Billing" asp-action="Checkout"
+               class="inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shrink-0">
+                Adquirir plan o paquete
+            </a>
         </div>
     }
 
@@ -92,11 +108,25 @@
                class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 transition">
                 Clientes
             </a>
-            <button type="button"
-                    onclick="openCreateManualBatchModal()"
-                    class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold transition cursor-pointer">
-                + Lote manual
-            </button>
+
+            @if (canCreateManualBatch)
+            {
+                <button type="button"
+                        onclick="openCreateManualBatchModal()"
+                        class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold transition cursor-pointer">
+                    + Lote manual
+                </button>
+            }
+            else
+            {
+                <button type="button"
+                        disabled
+                        title="No tienes documentos disponibles para crear lotes manuales. Adquiere un plan o paquete."
+                        class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-sm font-semibold cursor-not-allowed">
+                    + Lote manual
+                </button>
+            }
+
             <a asp-controller="BatchInvoices" asp-action="Upload"
                class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/25 transition">
                 <span>+ Cargar Carpeta</span>
@@ -324,11 +354,24 @@
                     Sube una carpeta con archivos PDF o imágenes de facturas para iniciar tu primer lote de extracción, o crea un lote manual para recibos físicos.
                 </p>
                 <div class="pt-2 flex flex-wrap items-center justify-center gap-2.5">
-                    <button type="button"
-                            onclick="openCreateManualBatchModal()"
-                            class="inline-flex items-center px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold transition cursor-pointer">
-                        + Lote manual
-                    </button>
+                    @if (canCreateManualBatch)
+                    {
+                        <button type="button"
+                                onclick="openCreateManualBatchModal()"
+                                class="inline-flex items-center px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 text-sm font-semibold transition cursor-pointer">
+                            + Lote manual
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                disabled
+                                title="No tienes documentos disponibles para crear lotes manuales. Adquiere un plan o paquete."
+                                class="inline-flex items-center px-4 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-sm font-semibold cursor-not-allowed">
+                            + Lote manual
+                        </button>
+                    }
+
                     <a asp-controller="BatchInvoices" asp-action="Upload"
                        class="inline-flex items-center px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
                         Cargar primer lote
@@ -480,7 +523,10 @@
 </div>
 
 <script>
+    const canCreateManualBatch = @canCreateManualBatch.ToString().ToLowerInvariant();
+
     function openCreateManualBatchModal() {
+        if (!canCreateManualBatch) return;
         const modal = document.getElementById('createManualBatchModal');
         if (!modal) return;
         modal.classList.remove('hidden');
