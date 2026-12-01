@@ -143,6 +143,12 @@
                                 Facturación por Lotes
                             </div>
 
+                            <a asp-controller="Clients" asp-action="Index"
+                               onclick="closeSidebar()"
+                               class="@SideNavClass("Clients", "Index")">
+                                <span>Clientes</span>
+                            </a>
+
                             <a asp-controller="BatchInvoices" asp-action="Index"
                                onclick="closeSidebar()"
                                class="@SideNavClass("BatchInvoices", "Index")">
@@ -154,12 +160,7 @@
                                class="@SideNavClass("BatchInvoices", "Upload")">
                                 <span>Cargar Carpeta</span>
                             </a>
-
-                            <a asp-controller="Clients" asp-action="Index"
-                               onclick="closeSidebar()"
-                               class="@SideNavClass("Clients", "Index")">
-                                <span>Clientes</span>
-                            </a>
+                            
                         </div>
 
                         <div class="space-y-1">
