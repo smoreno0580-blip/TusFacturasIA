@@ -191,5 +191,105 @@ namespace InvoiceExtractor.Infrastructure.Services
 
             return (true, string.Empty);
         }
+
+        public async Task<(bool Ok, string Error)> UpdateAccountUserAsync(
+            int userId,
+            string fullName,
+            string role,
+            bool isActive,
+            string? newPassword,
+            int? actingUserId)
+        {
+            if (!_currentUser.IsAdmin)
+                return (false, "Solo un administrador puede editar usuarios dentro de la cuenta madre.");
+
+            if (_currentUser.AccountId <= 0)
+                return (false, "Cuenta madre no identificada.");
+
+            if (string.IsNullOrWhiteSpace(fullName))
+                return (false, "El nombre completo es obligatorio.");
+
+            var targetUser = await _context.Users
+                .FirstOrDefaultAsync(u => u.Id == userId && u.AccountId == _currentUser.AccountId);
+
+            if (targetUser is null)
+                return (false, "Usuario no encontrado en la cuenta madre actual.");
+
+            var normalizedRole = string.Equals(role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase)
+                ? UserRoles.Admin
+                : UserRoles.User;
+
+            // Evitar que el usuario actual se desactive o se quite su propio rol Admin
+            if (actingUserId.HasValue && actingUserId.Value == targetUser.Id)
+            {
+                if (!isActive || normalizedRole != UserRoles.Admin)
+                    return (false, "No puedes desactivar tu propia cuenta ni quitarte el rol Admin.");
+            }
+
+            // Garantizar que siempre quede al menos un Admin activo en la cuenta
+            if (string.Equals(targetUser.Role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase)
+                && (normalizedRole != UserRoles.Admin || !isActive))
+            {
+                var otherActiveAdmins = await _context.Users
+                    .CountAsync(u => u.AccountId == _currentUser.AccountId
+                                  && u.Id != targetUser.Id
+                                  && u.Role == UserRoles.Admin
+                                  && u.IsActive);
+
+                if (otherActiveAdmins == 0)
+                    return (false, "Debe permanecer al menos un usuario Admin activo en la cuenta madre.");
+            }
+
+            targetUser.FullName = fullName.Trim();
+            targetUser.Role = normalizedRole;
+            targetUser.IsActive = isActive;
+
+            if (!string.IsNullOrWhiteSpace(newPassword))
+            {
+                if (newPassword.Trim().Length < 6)
+                    return (false, "La nueva contraseña debe tener al menos 6 caracteres.");
+
+                targetUser.PasswordHash = _passwordHasher.HashPassword(targetUser, newPassword.Trim());
+            }
+
+            await _context.SaveChangesAsync();
+            return (true, string.Empty);
+        }
+
+        public async Task<(bool Ok, string Error)> DeleteAccountUserAsync(int userId, int? actingUserId)
+        {
+            if (!_currentUser.IsAdmin)
+                return (false, "Solo un administrador puede eliminar usuarios dentro de la cuenta madre.");
+
+            if (_currentUser.AccountId <= 0)
+                return (false, "Cuenta madre no identificada.");
+
+            var targetUser = await _context.Users
+                .FirstOrDefaultAsync(u => u.Id == userId && u.AccountId == _currentUser.AccountId);
+
+            if (targetUser is null)
+                return (false, "Usuario no encontrado en la cuenta madre actual.");
+
+            // Evitar auto-eliminación
+            if (actingUserId.HasValue && actingUserId.Value == targetUser.Id)
+                return (false, "No puedes eliminar tu propio usuario mientras tienes sesión iniciada.");
+
+            // Evitar eliminar al único Admin activo
+            if (string.Equals(targetUser.Role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase))
+            {
+                var otherActiveAdmins = await _context.Users
+                    .CountAsync(u => u.AccountId == _currentUser.AccountId
+                                  && u.Id != targetUser.Id
+                                  && u.Role == UserRoles.Admin
+                                  && u.IsActive);
+
+                if (otherActiveAdmins == 0)
+                    return (false, "No puedes eliminar al único usuario Admin activo de la cuenta madre.");
+            }
+
+            _context.Users.Remove(targetUser);
+            await _context.SaveChangesAsync();
+            return (true, string.Empty);
+        }
     }
 }

@@ -243,6 +243,54 @@ namespace InvoiceExtractor.Web.Controllers
             return RedirectToAction(nameof(Users));
         }
 
+        [HttpPost]
+        [Authorize(Roles = UserRoles.Admin)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditUser(
+            int id,
+            string fullName,
+            string role,
+            bool isActive,
+            string? newPassword)
+        {
+            int? actingUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid)
+                ? uid
+                : null;
+
+            var (ok, error) = await _accountService.UpdateAccountUserAsync(
+                id, fullName, role, isActive, newPassword, actingUserId);
+
+            if (!ok)
+            {
+                TempData["ErrorMessage"] = error;
+                return RedirectToAction(nameof(Users));
+            }
+
+            TempData["SuccessMessage"] = "Usuario actualizado correctamente.";
+            return RedirectToAction(nameof(Users));
+        }
+
+        [HttpPost]
+        [Authorize(Roles = UserRoles.Admin)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteUser(int id)
+        {
+            int? actingUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid)
+                ? uid
+                : null;
+
+            var (ok, error) = await _accountService.DeleteAccountUserAsync(id, actingUserId);
+
+            if (!ok)
+            {
+                TempData["ErrorMessage"] = error;
+                return RedirectToAction(nameof(Users));
+            }
+
+            TempData["SuccessMessage"] = "Usuario eliminado de la cuenta madre.";
+            return RedirectToAction(nameof(Users));
+        }
+
         private async Task SignInUserAsync(User user)
         {
             var claims = new List<Claim>

@@ -166,16 +166,16 @@
                         <div class="space-y-1">
                             <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                 Planes y Cuenta
-                            </div>
+                            </div>                            
 
-                            <a asp-controller="Billing" asp-action="Checkout"
+                            @if (isAdmin)
+                            {
+                                <a asp-controller="Billing" asp-action="Checkout"
                                onclick="closeSidebar()"
                                class="@SideNavClass("Billing", "Checkout")">
                                 <span>Planes y Paquetes</span>
                             </a>
 
-                            @if (isAdmin)
-                            {
                                 <a asp-controller="Account" asp-action="Company"
                                    onclick="closeSidebar()"
                                    class="@SideNavClass("Account", "Company")">

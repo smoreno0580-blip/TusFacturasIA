@@ -1,8 +1,14 @@
-﻿@model IEnumerable<InvoiceExtractor.Core.Entities.User>
+﻿@using System.Security.Claims
+@using System.Text.Encodings.Web
 @using InvoiceExtractor.Core.Entities
+@model IEnumerable<InvoiceExtractor.Core.Entities.User>
 @{
     ViewData["Title"] = "Usuarios de la Cuenta Madre";
     var successMsg = TempData["SuccessMessage"] as string;
+    var errorMsg = TempData["ErrorMessage"] as string;
+    var usersList = Model?.ToList() ?? new List<User>();
+    var currentUserIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+    int.TryParse(currentUserIdStr, out var currentUserId);
 }
 
 <div class="max-w-5xl mx-auto py-8 px-4 space-y-6">
@@ -17,6 +23,13 @@
     {
         <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-800">
             @successMsg
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMsg))
+    {
+        <div class="rounded-lg bg-amber-50 border border-amber-300 p-4 text-sm text-amber-900">
+            @errorMsg
         </div>
     }
 
@@ -53,7 +66,7 @@
                 </select>
             </div>
             <button type="submit"
-                    class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold whitespace-nowrap">
+                    class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold whitespace-nowrap cursor-pointer">
                 + Agregar
             </button>
         </div>
@@ -67,23 +80,147 @@
                     <th class="px-6 py-3">Correo</th>
                     <th class="px-6 py-3">Rol</th>
                     <th class="px-6 py-3">Estado</th>
+                    <th class="px-6 py-3 text-right">Acciones</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
-                @foreach (var u in Model)
+                @foreach (var u in usersList)
                 {
+                    var isCurrentUser = currentUserId > 0 && currentUserId == u.Id;
+                    var isAdminRole = string.Equals(u.Role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase);
+
                     <tr>
                         <td class="px-6 py-3.5 font-medium text-slate-900">@u.FullName</td>
                         <td class="px-6 py-3.5 text-slate-600">@u.Email</td>
                         <td class="px-6 py-3.5">
-                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(u.Role == UserRoles.Admin ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700")">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(isAdminRole ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700")">
                                 @u.Role
                             </span>
                         </td>
                         <td class="px-6 py-3.5 text-slate-600">@(u.IsActive ? "Activo" : "Inactivo")</td>
+                        <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-2">
+                            <button type="button"
+                                    onclick="openEditUserModal(@u.Id, '@JavaScriptEncoder.Default.Encode(u.FullName ?? "")', '@JavaScriptEncoder.Default.Encode(u.Email ?? "")', '@(isAdminRole? UserRoles.Admin: UserRoles.User)', @u.IsActive.ToString().ToLowerInvariant())"
+                                    class="px-3 py-1.5 rounded-lg border border-slate-300 hover:border-emerald-600 hover:text-emerald-700 text-xs font-semibold text-slate-700 transition cursor-pointer">
+                                Editar
+                            </button>
+
+                            @if (!isCurrentUser)
+                            {
+                                <form asp-action="DeleteUser" asp-controller="Account" method="post" class="inline"
+                                      onsubmit="return confirm('¿Seguro que deseas eliminar al usuario @u.FullName? Esta acción no se puede deshacer.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@u.Id" />
+                                    <button type="submit"
+                                            class="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition cursor-pointer">
+                                        Eliminar
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-medium text-slate-500">
+                                    Tu sesión
+                                </span>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
 </div>
+
+<!-- Modal para editar usuario -->
+<div id="editUserModal"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 px-4"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="editUserModalTitle">
+    <div class="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+                <h2 id="editUserModalTitle" class="text-base font-bold text-slate-900">Editar usuario</h2>
+                <p id="editUserEmailSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+            <button type="button"
+                    onclick="closeEditUserModal()"
+                    class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2 cursor-pointer">
+                ✕
+            </button>
+        </div>
+
+        <form asp-action="EditUser" asp-controller="Account" method="post" class="p-6 space-y-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="editUserId" name="id" />
+
+            <div>
+                <label for="editUserFullName" class="block text-xs font-semibold text-slate-700 mb-1">Nombre completo</label>
+                <input id="editUserFullName" type="text" name="fullName" required
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="editUserRole" class="block text-xs font-semibold text-slate-700 mb-1">Rol</label>
+                    <select id="editUserRole" name="role"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
+                        <option value="@UserRoles.User">User (Operativo)</option>
+                        <option value="@UserRoles.Admin">Admin</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="editUserIsActive" class="block text-xs font-semibold text-slate-700 mb-1">Estado</label>
+                    <select id="editUserIsActive" name="isActive"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
+                        <option value="true">Activo</option>
+                        <option value="false">Inactivo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label for="editUserNewPassword" class="block text-xs font-semibold text-slate-700 mb-1">Nueva contraseña (opcional)</label>
+                <input id="editUserNewPassword" type="password" name="newPassword" minlength="6"
+                       placeholder="Dejar en blanco para mantener la actual"
+                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" />
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button type="button"
+                        onclick="closeEditUserModal()"
+                        class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 cursor-pointer">
+                    Cancelar
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer">
+                    Guardar cambios
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openEditUserModal(id, fullName, email, role, isActive) {
+        document.getElementById('editUserId').value = id;
+        document.getElementById('editUserFullName').value = fullName || '';
+        document.getElementById('editUserEmailSubtitle').textContent = email || '';
+        document.getElementById('editUserRole').value = role === 'Admin' ? 'Admin' : 'User';
+        document.getElementById('editUserIsActive').value = isActive ? 'true' : 'false';
+        document.getElementById('editUserNewPassword').value = '';
+
+        const modal = document.getElementById('editUserModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeEditUserModal() {
+        const modal = document.getElementById('editUserModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+</script>
