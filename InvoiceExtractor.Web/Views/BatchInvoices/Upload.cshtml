@@ -30,7 +30,7 @@
                 Procesar Carpeta de Facturas
             </h1>
             <p class="text-sm text-slate-600 mt-1">
-                Selecciona el cliente contable y una carpeta con archivos PDF o imágenes para extraer datos automáticamente y registrar excepciones.
+                Selecciona el cliente contable, una carpeta o toma fotos de recibos desde tu celular para extraer datos y detectar duplicados automáticamente.
             </p>
         </div>
 
@@ -152,7 +152,7 @@
         <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label for="folderInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">
-                    Carpeta de facturas (PDF, PNG, JPG, JPEG, WEBP)
+                    Carpeta o fotos de facturas (PDF, PNG, JPG, JPEG, WEBP)
                 </label>
                 <span class="text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
                     Tope por lote: @maxFilesPerBatch archivos
@@ -160,7 +160,7 @@
             </div>
 
             <div class="mb-2.5 rounded-xl bg-sky-50/80 border border-sky-200/80 px-3.5 py-2.5 text-xs text-sky-900">
-                Puedes procesar hasta <strong>@maxFilesPerBatch archivos por lote</strong>.
+                Puedes procesar hasta <strong>@maxFilesPerBatch archivos por lote</strong> (carpetas, archivos o fotos tomadas con cámara).
                 @if (!isUnlimited && quota != null)
                 {
                     <span>
@@ -169,14 +169,39 @@
                 }
             </div>
 
-            <input type="file" id="folderInput" name="files" webkitdirectory directory multiple
-                   accept=".pdf,image/png,image/jpeg,image/webp" required
-                   disabled="@hasNoQuotaLeft"
-                   class="block w-full text-sm text-slate-700 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" />
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input type="file" id="folderInput" name="files" webkitdirectory directory multiple
+                       accept=".pdf,image/png,image/jpeg,image/webp"
+                       disabled="@hasNoQuotaLeft"
+                       class="block w-full text-sm text-slate-700 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" />
+
+                <!-- Captura directa desde cámara móvil (recibos/facturas físicas) -->
+                <input type="file" id="cameraInput" accept="image/*" capture="environment" multiple
+                       disabled="@hasNoQuotaLeft" class="hidden" />
+
+                <button type="button" id="takePhotoBtn"
+                        onclick="triggerCameraCapture()"
+                        disabled="@hasNoQuotaLeft"
+                        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold whitespace-nowrap transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0">
+                    <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    Tomar foto (Móvil)
+                </button>
+            </div>
+
+            <div id="capturedPhotosBar" class="hidden mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3.5 py-2 text-xs text-emerald-950">
+                <span id="capturedPhotosText" class="font-medium"></span>
+                <button type="button" onclick="clearCapturedPhotos()" class="font-bold text-emerald-800 hover:underline cursor-pointer">
+                    Quitar fotos
+                </button>
+            </div>
+
             <p id="selectedFilesSummary" class="mt-2 text-xs @(hasNoQuotaLeft ? "font-semibold text-rose-700" : "text-slate-500")">
                 @(hasNoQuotaLeft
                                 ? "Has alcanzado el límite de documentos disponibles. Activa un plan o compra un paquete adicional para continuar."
-                                : $"Ninguna carpeta seleccionada todavía · Máximo {maxFilesPerBatch} archivos por vez.")
+                                : $"Ninguna carpeta o foto seleccionada todavía · Máximo {maxFilesPerBatch} archivos por vez.")
             </p>
             <span class="text-xs text-rose-600">@Html.ValidationMessage("files")</span>
         </div>
@@ -192,7 +217,7 @@
             else
             {
                 <button type="submit" id="submitBatchBtn"
-                        class="inline-flex items-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/25 transition">
+                        class="inline-flex items-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/25 transition cursor-pointer">
                     Procesar carpeta
                 </button>
             }
@@ -202,6 +227,9 @@
 
 <script>
     const folderInput = document.getElementById('folderInput');
+    const cameraInput = document.getElementById('cameraInput');
+    const capturedPhotosBar = document.getElementById('capturedPhotosBar');
+    const capturedPhotosText = document.getElementById('capturedPhotosText');
     const summary = document.getElementById('selectedFilesSummary');
     const submitBtn = document.getElementById('submitBatchBtn');
     const form = folderInput?.closest('form');
@@ -209,6 +237,31 @@
     const remainingQuota = @(isUnlimited ? "null" : remaining.ToString());
     const hasNoQuotaLeft = @hasNoQuotaLeft.ToString().ToLowerInvariant();
     const maxFilesPerBatch = @maxFilesPerBatch;
+
+    let cameraPhotos = [];
+
+    function triggerCameraCapture() {
+        if (hasNoQuotaLeft || !cameraInput) return;
+        cameraInput.click();
+    }
+
+    function clearCapturedPhotos() {
+        cameraPhotos = [];
+        if (cameraInput) cameraInput.value = '';
+        updateSelectionSummary();
+    }
+
+    function getAllSelectedFiles() {
+        const folderFiles = Array.from(folderInput?.files || []);
+        return [...folderFiles, ...cameraPhotos];
+    }
+
+    function syncFilesToFolderInput(allFiles) {
+        if (!folderInput || typeof DataTransfer === 'undefined') return;
+        const dt = new DataTransfer();
+        allFiles.forEach(file => dt.items.add(file));
+        folderInput.files = dt.files;
+    }
 
     function setSubmitState(disabled, label) {
         if (!submitBtn) return;
@@ -220,58 +273,91 @@
 
     function exceedsLimits(fileCount) {
         if (hasNoQuotaLeft) return true;
+        if (fileCount <= 0) return true;
         if (fileCount > maxFilesPerBatch) return true;
         if (!isUnlimited && remainingQuota !== null && fileCount > remainingQuota) return true;
         return false;
+    }
+
+    function updateSelectionSummary() {
+        const folderFiles = Array.from(folderInput?.files || []);
+        const totalCount = folderFiles.length + cameraPhotos.length;
+
+        if (capturedPhotosBar && capturedPhotosText) {
+            if (cameraPhotos.length > 0) {
+                capturedPhotosText.textContent = `Fotos capturadas desde cámara: ${cameraPhotos.length}`;
+                capturedPhotosBar.classList.remove('hidden');
+            } else {
+                capturedPhotosText.textContent = '';
+                capturedPhotosBar.classList.add('hidden');
+            }
+        }
+
+        if (totalCount === 0) {
+            summary.className = 'mt-2 text-xs text-slate-500';
+            summary.textContent = hasNoQuotaLeft
+                ? 'Has alcanzado el límite de documentos disponibles. Activa un plan o compra un paquete adicional para continuar.'
+                : `Ninguna carpeta o foto seleccionada todavía · Máximo ${maxFilesPerBatch} archivos por vez.`;
+            setSubmitState(hasNoQuotaLeft, 'Procesar carpeta');
+            return;
+        }
+
+        const firstPath = (folderFiles[0]?.webkitRelativePath || folderFiles[0]?.name || '');
+        const sourceLabel = folderFiles.length > 0
+            ? (firstPath.includes('/') ? `Carpeta "${firstPath.split('/')[0]}"` : `${folderFiles.length} archivo(s)`)
+            : `${cameraPhotos.length} foto(s) de cámara`;
+
+        if (totalCount > maxFilesPerBatch) {
+            summary.className = 'mt-2 text-xs font-semibold text-rose-700';
+            summary.textContent = `${sourceLabel}: ${totalCount} documento(s) en total, pero el tope máximo por lote es de ${maxFilesPerBatch}.`;
+            setSubmitState(true, 'Procesar carpeta');
+        } else if (!isUnlimited && remainingQuota !== null && totalCount > remainingQuota) {
+            summary.className = 'mt-2 text-xs font-semibold text-rose-700';
+            summary.textContent = `${sourceLabel}: ${totalCount} documento(s) en total, pero solo tienes ${remainingQuota} disponible(s).`;
+            setSubmitState(true, 'Procesar carpeta');
+        } else {
+            summary.className = 'mt-2 text-xs text-slate-600';
+            summary.textContent = `${sourceLabel} · ${totalCount} de ${maxFilesPerBatch} documento(s) máximo por lote listos para procesar.`;
+            setSubmitState(false, 'Procesar carpeta');
+        }
     }
 
     if (hasNoQuotaLeft) {
         setSubmitState(true, 'Procesar carpeta');
     }
 
-    folderInput?.addEventListener('change', () => {
-        const files = Array.from(folderInput.files || []);
-        if (files.length === 0) {
-            summary.className = 'mt-2 text-xs text-slate-500';
-            summary.textContent = hasNoQuotaLeft
-                ? 'Has alcanzado el límite de documentos disponibles. Activa un plan o compra un paquete adicional para continuar.'
-                : `Ninguna carpeta seleccionada todavía · Máximo ${maxFilesPerBatch} archivos por vez.`;
-            setSubmitState(hasNoQuotaLeft, 'Procesar carpeta');
-            return;
-        }
+    folderInput?.addEventListener('change', updateSelectionSummary);
 
-        const firstPath = files[0].webkitRelativePath || files[0].name;
-        const folderName = firstPath.includes('/') ? firstPath.split('/')[0] : 'Carpeta seleccionada';
-
-        if (files.length > maxFilesPerBatch) {
-            summary.className = 'mt-2 text-xs font-semibold text-rose-700';
-            summary.textContent = `Carpeta "${folderName}": ${files.length} archivo(s) detectado(s), pero el tope máximo por lote es de ${maxFilesPerBatch}. Divide la carpeta en lotes menores.`;
-            setSubmitState(true, 'Procesar carpeta');
-        } else if (!isUnlimited && remainingQuota !== null && files.length > remainingQuota) {
-            summary.className = 'mt-2 text-xs font-semibold text-rose-700';
-            summary.textContent = `Carpeta "${folderName}": ${files.length} archivo(s) detectado(s), pero solo tienes ${remainingQuota} disponible(s). Reduce la cantidad o adquiere más créditos.`;
-            setSubmitState(true, 'Procesar carpeta');
-        } else {
-            summary.className = 'mt-2 text-xs text-slate-600';
-            summary.textContent = `Carpeta "${folderName}": ${files.length} de ${maxFilesPerBatch} archivo(s) máximo por lote.`;
-            setSubmitState(false, 'Procesar carpeta');
+    cameraInput?.addEventListener('change', () => {
+        const picked = Array.from(cameraInput.files || []);
+        if (picked.length > 0) {
+            cameraPhotos.push(...picked);
         }
+        updateSelectionSummary();
     });
 
     form?.addEventListener('submit', (e) => {
-        const files = Array.from(folderInput?.files || []);
-        if (exceedsLimits(files.length)) {
+        const allFiles = getAllSelectedFiles();
+        if (exceedsLimits(allFiles.length)) {
             e.preventDefault();
+            if (allFiles.length === 0 && !hasNoQuotaLeft) {
+                summary.className = 'mt-2 text-xs font-semibold text-rose-700';
+                summary.textContent = 'Selecciona una carpeta o toma al menos una foto de recibo antes de procesar.';
+            }
             setSubmitState(true, 'Procesar carpeta');
             window.hideProcessingOverlay?.();
             return;
         }
 
-        if (form.checkValidity() && files.length > 0) {
+        if (cameraPhotos.length > 0) {
+            syncFilesToFolderInput(allFiles);
+        }
+
+        if (form.checkValidity() && allFiles.length > 0) {
             window.showProcessingOverlay?.({
                 title: 'Procesando lote de facturas...',
-                subtitle: 'Extrayendo montos, fechas, proveedores y registrando excepciones en TusFacturasIA.',
-                fileCount: files.length
+                subtitle: 'Extrayendo montos, fechas, proveedores, verificando duplicados y registrando excepciones.',
+                fileCount: allFiles.length
             });
         }
 

@@ -160,21 +160,20 @@
                                class="@SideNavClass("BatchInvoices", "Upload")">
                                 <span>Cargar Carpeta</span>
                             </a>
-                            
                         </div>
 
                         <div class="space-y-1">
                             <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                 Planes y Cuenta
-                            </div>                            
+                            </div>
 
                             @if (isAdmin)
                             {
                                 <a asp-controller="Billing" asp-action="Checkout"
-                               onclick="closeSidebar()"
-                               class="@SideNavClass("Billing", "Checkout")">
-                                <span>Planes y Paquetes</span>
-                            </a>
+                                   onclick="closeSidebar()"
+                                   class="@SideNavClass("Billing", "Checkout")">
+                                    <span>Planes y Paquetes</span>
+                                </a>
 
                                 <a asp-controller="Account" asp-action="Company"
                                    onclick="closeSidebar()"
@@ -219,24 +218,14 @@
                     </nav>
                 </div>
 
-                <!-- Resumen de cuenta y logo en la base del menú -->
-                <div class="p-3.5 border-t border-slate-100 space-y-2.5">
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs space-y-2.5">
-                        @if (!string.IsNullOrWhiteSpace(companyLogoUrl))
-                        {
-                            <div class="w-full h-14 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center p-1.5 overflow-hidden">
-                                <img src="@companyLogoUrl"
-                                     alt="@accountName"
-                                     class="max-h-full max-w-full object-contain" />
-                            </div>
-                        }
-                        <div class="min-w-0">
-                            <div class="font-semibold text-slate-800 truncate">@accountName</div>
-                            <div class="text-slate-500 mt-0.5 truncate">@userName · @userRole</div>
-                        </div>
+                <!-- Resumen compacto de cuenta en la base del menú (sin repetir logotipo) -->
+                <div class="p-3.5 border-t border-slate-100 space-y-2">
+                    <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs">
+                        <div class="font-semibold text-slate-800 truncate">@accountName</div>
+                        <div class="text-slate-500 mt-0.5 truncate">@userName · @userRole</div>
                     </div>
 
-                    <div class="px-2 text-[11px] leading-snug text-slate-500">
+                    <div class="px-1.5 text-[11px] leading-snug text-slate-500">
                         Cupos mensuales vigentes solo en el mes en curso (sin acumulación al mes siguiente).
                     </div>
                 </div>
@@ -262,11 +251,12 @@
                         <div class="flex items-center gap-3 sm:gap-4 shrink-0">
                             @if (!string.IsNullOrWhiteSpace(companyLogoUrl))
                             {
-                                <div class="h-14 max-w-[200px] rounded-xl bg-white border border-slate-200/90 shadow-xs px-2.5 py-1 flex items-center justify-center shrink-0">
+                                <div class="hidden sm:flex h-12 max-w-[180px] rounded-xl bg-white border border-slate-200/90 shadow-xs px-2.5 py-1 items-center justify-center shrink-0">
                                     <img src="@companyLogoUrl"
                                          alt="@accountName"
                                          title="@accountName"
-                                         class="max-h-12 max-w-[180px] w-auto object-contain" />
+                                         onerror="this.parentElement.style.display='none'"
+                                         class="max-h-10 max-w-[160px] w-auto object-contain" />
                                 </div>
                             }
 

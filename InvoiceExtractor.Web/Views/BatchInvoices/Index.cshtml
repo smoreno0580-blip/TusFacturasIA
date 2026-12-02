@@ -6,13 +6,18 @@
     var selectedClientId = ViewBag.SelectedClientId as int?;
     var clientFilter = (ViewBag.ClientFilter as string) ?? (ViewData["ClientFilter"] as string);
     var batchDateFilter = (ViewBag.DateFilter as string) ?? (ViewData["BatchDateFilter"] as string);
+    var onlyExceptions = string.Equals(Context.Request.Query["onlyExceptions"], "true", StringComparison.OrdinalIgnoreCase);
 
-    var batchList = Model?.ToList() ?? new List<InvoiceBatch>();
-    var totalBatches = batchList.Count;
-    var totalFiles = batchList.Sum(b => b.TotalFiles);
-    var totalSuccess = batchList.Sum(b => b.SuccessCount);
-    var totalFailed = batchList.Sum(b => b.FailedCount);
-    var batchesWithExceptions = batchList.Count(b => b.FailedCount > 0);
+    var allBatches = Model?.ToList() ?? new List<InvoiceBatch>();
+    var batchList = onlyExceptions
+        ? allBatches.Where(b => b.FailedCount > 0).ToList()
+        : allBatches;
+
+    var totalBatches = allBatches.Count;
+    var totalFiles = allBatches.Sum(b => b.TotalFiles);
+    var totalSuccess = allBatches.Sum(b => b.SuccessCount);
+    var totalFailed = allBatches.Sum(b => b.FailedCount);
+    var batchesWithExceptions = allBatches.Count(b => b.FailedCount > 0);
 
     var successRate = totalFiles > 0
         ? (double)totalSuccess / totalFiles * 100.0
@@ -54,6 +59,7 @@
     }
 
     var canCreateManualBatch = totalAvailableDocs > 0;
+    var openConsolidatedByDefault = !string.IsNullOrWhiteSpace(Context.Request.Query["clientId"]);
 }
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -88,14 +94,11 @@
     <!-- Encabezado -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                Cuenta Madre Aislada
-            </span>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1.5">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Lotes de Facturas e Informes
             </h1>
             <p class="text-sm text-slate-600 mt-1">
-                Historial de extracción por lote segregado por cliente, excepciones y descarga en Excel.
+                Historial de extracción por lote, revisión de excepciones y exportación contable en Excel.
             </p>
         </div>
 
@@ -103,10 +106,6 @@
             <a asp-controller="BatchInvoices" asp-action="SearchInvoices"
                class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 transition">
                 Buscar factura
-            </a>
-            <a asp-controller="Clients" asp-action="Index"
-               class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 transition">
-                Clientes
             </a>
 
             @if (canCreateManualBatch)
@@ -134,10 +133,11 @@
         </div>
     </div>
 
-    <!-- KPIs de Resumen (4 tarjetas equilibradas) -->
+    <!-- KPIs de Resumen (4 tarjetas equilibradas e interactivas) -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <!-- KPI 1: Lotes procesados -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 flex items-start justify-between gap-4">
+        <a asp-action="Index"
+           class="bg-white rounded-2xl border @(onlyExceptions ? "border-slate-200/90 hover:border-emerald-400" : "border-slate-200/90") shadow-xs p-5 flex items-start justify-between gap-4 transition">
             <div class="min-w-0">
                 <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Lotes procesados</p>
                 <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">@totalBatches</p>
@@ -150,7 +150,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                 </svg>
             </div>
-        </div>
+        </a>
 
         <!-- KPI 2: Facturas exitosas -->
         <div class="bg-white rounded-2xl border border-emerald-200/80 shadow-xs p-5 flex items-start justify-between gap-4">
@@ -168,8 +168,10 @@
             </div>
         </div>
 
-        <!-- KPI 3: Excepciones detectadas -->
-        <div class="bg-white rounded-2xl border @(totalFailed > 0 ? "border-amber-300/90" : "border-slate-200/90") shadow-xs p-5 flex items-start justify-between gap-4">
+        <!-- KPI 3: Excepciones detectadas (filtra lotes con excepciones al hacer clic) -->
+        <a asp-action="Index" asp-route-onlyExceptions="@(!onlyExceptions ? "true" : null)"
+           title="Haz clic para filtrar lotes con excepciones"
+           class="bg-white rounded-2xl border @(onlyExceptions ? "border-amber-500 ring-2 ring-amber-500/20" : (totalFailed > 0 ? "border-amber-300/90 hover:border-amber-400" : "border-slate-200/90")) shadow-xs p-5 flex items-start justify-between gap-4 transition">
             <div class="min-w-0">
                 <p class="text-[11px] font-bold uppercase tracking-wider @(totalFailed > 0 ? "text-amber-700" : "text-slate-500")">
                     Excepciones detectadas
@@ -178,7 +180,7 @@
                     @totalFailed
                 </p>
                 <p class="text-xs text-slate-500 mt-1.5">
-                    En <strong class="text-slate-700">@batchesWithExceptions</strong> lote(s)
+                    En <strong class="text-slate-700">@batchesWithExceptions</strong> lote(s) · @(onlyExceptions ? "Filtrando" : "Ver lotes")
                 </p>
             </div>
             <div class="h-10 w-10 rounded-xl @(totalFailed > 0 ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500") flex items-center justify-center shrink-0">
@@ -186,15 +188,17 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
             </div>
-        </div>
+        </a>
 
-        <!-- KPI 4: Documentos disponibles del paquete / plan -->
-        <div class="bg-white rounded-2xl border border-emerald-300/90 shadow-xs p-5 flex items-start justify-between gap-4">
+        <!-- KPI 4: Documentos disponibles -->
+        <a asp-controller="Billing" asp-action="Checkout"
+           title="Ver planes y paquetes adicionales"
+           class="bg-white rounded-2xl border border-emerald-300/90 hover:border-emerald-500 shadow-xs p-5 flex items-start justify-between gap-4 transition">
             <div class="min-w-0">
                 <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Documentos disponibles</p>
                 <p class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">@totalAvailableDocs</p>
-                <p class="text-xs text-slate-500 mt-1.5 truncate" title="@planLabel">
-                    Paquete extra: <strong class="text-emerald-700">+@extraPackBalance</strong> · @planLabel
+                <p class="text-xs text-slate-500 mt-1.5">
+                    Extra: <strong class="text-emerald-700">+@extraPackBalance</strong> · <span class="font-medium text-slate-700">@planLabel</span>
                 </p>
             </div>
             <div class="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -202,90 +206,102 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
             </div>
-        </div>
+        </a>
     </div>
 
-    <!-- Consolidado Mensual por Cliente en Excel -->
-    <div class="bg-white rounded-2xl border border-emerald-200/90 shadow-sm p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+    <!-- Consolidado Mensual por Cliente en Excel (Colapsable para priorizar la tabla de lotes) -->
+    <div class="bg-white rounded-2xl border border-emerald-200/90 shadow-sm overflow-hidden">
+        <button type="button"
+                onclick="toggleConsolidatedSection()"
+                class="w-full px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-left hover:bg-emerald-50/30 transition cursor-pointer">
             <div>
                 <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Cierre y Reporte Contable</span>
                 <h2 class="text-base font-bold text-slate-900 mt-0.5">Consolidado Mensual por Cliente (.xlsx)</h2>
             </div>
-            <p class="text-xs text-slate-500">
-                Une todos los lotes del cliente en el mes seleccionado con resumen, facturas y excepciones.
-            </p>
+            <div class="flex items-center gap-3 text-xs text-slate-500">
+                <span class="hidden md:inline">Une todos los lotes del cliente en el mes seleccionado.</span>
+                <span id="consolidatedToggleLabel" class="font-bold text-emerald-700">
+                    @(openConsolidatedByDefault ? "Ocultar ↑" : "Exportar cierre ↓")
+                </span>
+            </div>
+        </button>
+
+        <div id="consolidatedPanel" class="@(openConsolidatedByDefault ? "" : "hidden") px-5 pb-5 pt-2 border-t border-slate-100">
+            <form asp-action="ExportMonthlyClientExcel" asp-controller="BatchInvoices" method="get"
+                  class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div class="md:col-span-5">
+                    <label for="consolidatedClientId" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Cliente
+                    </label>
+                    <select id="consolidatedClientId" name="clientId" required
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition">
+                        <option value="">-- Selecciona un cliente --</option>
+                        @foreach (var client in clients)
+                        {
+                            var label = string.IsNullOrWhiteSpace(client.TaxId)
+                            ? client.Name
+                            : $"{client.Name} ({client.TaxId})";
+
+                            if (defaultConsolidatedClientId == client.Id)
+                            {
+                                <option value="@client.Id" selected>@label</option>
+                            }
+                            else
+                            {
+                                <option value="@client.Id">@label</option>
+                            }
+                        }
+                    </select>
+                </div>
+
+                <div class="md:col-span-3">
+                    <label for="consolidatedMonth" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Mes
+                    </label>
+                    <select id="consolidatedMonth" name="month"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition">
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            var monthLabel = new DateTime(2026, m, 1).ToString("MMMM", new System.Globalization.CultureInfo("es-ES"));
+                            var formattedMonth = char.ToUpper(monthLabel[0]) + monthLabel[1..];
+                            if (m == currentMonth)
+                            {
+                                <option value="@m" selected>@formattedMonth</option>
+                            }
+                            else
+                            {
+                                <option value="@m">@formattedMonth</option>
+                            }
+                        }
+                    </select>
+                </div>
+
+                <div class="md:col-span-2">
+                    <label for="consolidatedYear" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
+                        Año
+                    </label>
+                    <input id="consolidatedYear" name="year" type="number" value="@currentYear" min="2020" max="2100" required
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition" />
+                </div>
+
+                <div class="md:col-span-2">
+                    <button type="submit"
+                            class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
+                        Descargar Excel
+                    </button>
+                </div>
+            </form>
         </div>
-
-        <form asp-action="ExportMonthlyClientExcel" asp-controller="BatchInvoices" method="get"
-              class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-            <div class="md:col-span-5">
-                <label for="consolidatedClientId" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                    Cliente
-                </label>
-                <select id="consolidatedClientId" name="clientId" required
-                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition">
-                    <option value="">-- Selecciona un cliente --</option>
-                    @foreach (var client in clients)
-                    {
-                        var label = string.IsNullOrWhiteSpace(client.TaxId)
-                        ? client.Name
-                        : $"{client.Name} ({client.TaxId})";
-
-                        if (defaultConsolidatedClientId == client.Id)
-                        {
-                            <option value="@client.Id" selected>@label</option>
-                        }
-                        else
-                        {
-                            <option value="@client.Id">@label</option>
-                        }
-                    }
-                </select>
-            </div>
-
-            <div class="md:col-span-3">
-                <label for="consolidatedMonth" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                    Mes
-                </label>
-                <select id="consolidatedMonth" name="month"
-                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition">
-                    @for (int m = 1; m <= 12; m++)
-                    {
-                        var monthLabel = new DateTime(2026, m, 1).ToString("MMMM", new System.Globalization.CultureInfo("es-ES"));
-                        var formattedMonth = char.ToUpper(monthLabel[0]) + monthLabel[1..];
-                        if (m == currentMonth)
-                        {
-                            <option value="@m" selected>@formattedMonth</option>
-                        }
-                        else
-                        {
-                            <option value="@m">@formattedMonth</option>
-                        }
-                    }
-                </select>
-            </div>
-
-            <div class="md:col-span-2">
-                <label for="consolidatedYear" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                    Año
-                </label>
-                <input id="consolidatedYear" name="year" type="number" value="@currentYear" min="2020" max="2100" required
-                       class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none transition" />
-            </div>
-
-            <div class="md:col-span-2">
-                <button type="submit"
-                        class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
-                    Consolidado
-                </button>
-            </div>
-        </form>
     </div>
 
     <!-- Tarjeta de Filtros -->
     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-5">
         <form asp-action="Index" method="get" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+            @if (onlyExceptions)
+            {
+                <input type="hidden" name="onlyExceptions" value="true" />
+            }
+
             <div class="md:col-span-4">
                 <label for="clientId" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
                     Cliente
@@ -330,7 +346,7 @@
 
             <div class="md:col-span-3 flex items-center gap-2.5">
                 <button type="submit"
-                        class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+                        class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer">
                     Filtrar
                 </button>
                 <a asp-action="Index"
@@ -343,7 +359,7 @@
 
     <!-- Tabla de Lotes -->
     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-        @if (Model == null || !Model.Any())
+        @if (!batchList.Any())
         {
             <div class="p-12 text-center space-y-3">
                 <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 font-bold text-xl flex items-center justify-center mx-auto">
@@ -396,7 +412,7 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">
-                        @foreach (var batch in Model)
+                        @foreach (var batch in batchList)
                         {
                             var displayClient = batch.Client?.Name ?? batch.ClientName;
                             var clientTaxId = batch.Client?.TaxId;
@@ -452,7 +468,7 @@
         <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
             <div>
                 <h2 id="createManualBatchTitle" class="text-base font-bold text-slate-900">Crear lote manual</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Crea un lote vacío para capturar facturas físicas en papel sin consumir cuota IA.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Crea un lote para capturar facturas físicas en papel usando tu saldo disponible.</p>
             </div>
             <button type="button"
                     onclick="closeCreateManualBatchModal()"
@@ -538,5 +554,13 @@
         if (!modal) return;
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+    }
+
+    function toggleConsolidatedSection() {
+        const panel = document.getElementById('consolidatedPanel');
+        const label = document.getElementById('consolidatedToggleLabel');
+        if (!panel || !label) return;
+        const isHidden = panel.classList.toggle('hidden');
+        label.textContent = isHidden ? 'Exportar cierre ↓' : 'Ocultar ↑';
     }
 </script>

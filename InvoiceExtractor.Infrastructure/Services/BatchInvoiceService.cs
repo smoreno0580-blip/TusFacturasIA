@@ -1,4 +1,6 @@
 ﻿using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using InvoiceExtractor.Core.DTOs;
 using InvoiceExtractor.Core.Entities;
 using InvoiceExtractor.Core.Interfaces;
@@ -63,15 +65,11 @@ namespace InvoiceExtractor.Infrastructure.Services
                     $"El lote excede el máximo permitido de {MaxFilesPerBatch} documentos por carga ({validFiles.Count} recibidos). Divide la carpeta en lotes de hasta {MaxFilesPerBatch} archivos.");
             }
 
-            // Calculamos la cuota disponible antes de crear el lote para saber si este lote consumirá créditos extra
             var quotaBefore = await _quotaService.GetCurrentAccountQuotaAsync();
             int monthlyLimitBefore = quotaBefore?.MonthlyLimit ?? 0;
             int usedThisMonthBefore = quotaBefore?.UsedThisMonth ?? 0;
             int remainingMonthlyBefore = monthlyLimitBefore - usedThisMonthBefore;
             if (remainingMonthlyBefore < 0) remainingMonthlyBefore = 0;
-
-            int extraNeededForBatch = validFiles.Count - remainingMonthlyBefore;
-            if (extraNeededForBatch < 0) extraNeededForBatch = 0;
 
             var activeModel = await _aiModelConfigService.GetDefaultOrFallbackAsync("INVOICE_EXTRACTION");
             var isFreeProvider = string.Equals(activeModel.Provider, AiModelConfigService.DefaultProvider, StringComparison.OrdinalIgnoreCase);
@@ -95,6 +93,29 @@ namespace InvoiceExtractor.Infrastructure.Services
             _context.InvoiceBatches.Add(batch);
             await _context.SaveChangesAsync();
 
+            // Control de duplicados dentro del lote y contra facturas ya registradas en la cuenta
+            var seenFileHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var seenInvoicesInBatch = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            var existingInvoiceKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (accountId > 0)
+            {
+                var priorInvoices = await _context.Invoices
+                    .AsNoTracking()
+                    .Where(i => i.AccountId == accountId && !string.IsNullOrWhiteSpace(i.InvoiceNumber))
+                    .Select(i => new { i.SupplierTaxId, i.SupplierName, i.InvoiceNumber, i.OriginalFileName })
+                    .ToListAsync();
+
+                foreach (var p in priorInvoices)
+                {
+                    var key = BuildInvoiceDuplicateKey(p.SupplierTaxId, p.SupplierName, p.InvoiceNumber);
+                    if (!string.IsNullOrWhiteSpace(key))
+                        existingInvoiceKeys.Add(key);
+                }
+            }
+
+            int billableDocumentsCount = 0;
+
             foreach (var file in validFiles)
             {
                 var cleanFileName = Path.GetFileName(file.FileName);
@@ -103,12 +124,34 @@ namespace InvoiceExtractor.Infrastructure.Services
 
                 try
                 {
-                    await using var stream = file.OpenReadStream();
+                    byte[] fileBytes;
+                    await using (var ms = new MemoryStream())
+                    {
+                        await file.CopyToAsync(ms);
+                        fileBytes = ms.ToArray();
+                    }
+
+                    // 1. Verificar archivo idéntico dentro del mismo lote (SHA-256)
+                    var fileHash = ComputeSha256Hex(fileBytes);
+                    if (seenFileHashes.TryGetValue(fileHash, out var firstDuplicateFile))
+                    {
+                        batch.FailedCount++;
+                        batch.Exceptions.Add(new InvoiceBatchException
+                        {
+                            BatchId = batch.Id,
+                            FileName = cleanFileName,
+                            Reason = $"Archivo duplicado en el lote (idéntico a '{firstDuplicateFile}'). Se cargó solo una vez.",
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        continue;
+                    }
+                    seenFileHashes[fileHash] = cleanFileName;
+
+                    await using var stream = new MemoryStream(fileBytes);
                     var contentType = ResolveContentType(cleanFileName, file.ContentType);
 
                     var dto = await _extractorService.ExtractInvoiceDataAsync(stream, contentType);
 
-                    // Se registra el costo estimado del intento de extracción para calibración
                     batch.EstimatedCostUsd += unitEstimatedCost;
                     if (!isFreeProvider)
                     {
@@ -128,17 +171,52 @@ namespace InvoiceExtractor.Infrastructure.Services
                         continue;
                     }
 
+                    var supplierName = string.IsNullOrWhiteSpace(dto.SupplierName)
+                        ? "Proveedor no identificado"
+                        : dto.SupplierName.Trim();
+                    var supplierTaxId = dto.SupplierTaxId?.Trim() ?? string.Empty;
+                    var invoiceNumber = dto.InvoiceNumber?.Trim() ?? string.Empty;
+
+                    // 2. Verificar misma factura en otro archivo del lote o ya cargada previamente en la cuenta
+                    var invoiceKey = BuildInvoiceDuplicateKey(supplierTaxId, supplierName, invoiceNumber);
+                    if (!string.IsNullOrWhiteSpace(invoiceKey))
+                    {
+                        if (seenInvoicesInBatch.TryGetValue(invoiceKey, out var originalBatchFile))
+                        {
+                            batch.FailedCount++;
+                            batch.Exceptions.Add(new InvoiceBatchException
+                            {
+                                BatchId = batch.Id,
+                                FileName = cleanFileName,
+                                Reason = $"Factura duplicada en el lote (N° '{invoiceNumber}' de '{supplierName}', ya registrada desde '{originalBatchFile}'). Se cargó solo una vez.",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                            continue;
+                        }
+
+                        if (existingInvoiceKeys.Contains(invoiceKey))
+                        {
+                            batch.FailedCount++;
+                            batch.Exceptions.Add(new InvoiceBatchException
+                            {
+                                BatchId = batch.Id,
+                                FileName = cleanFileName,
+                                Reason = $"Factura duplicada detectada (N° '{invoiceNumber}' de '{supplierName}' ya existe registrada anteriormente). Se omitió para evitar duplicación.",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                            continue;
+                        }
+                    }
+
                     var invoice = new Invoice
                     {
                         AccountId = accountId,
                         BatchId = batch.Id,
                         UserId = userId,
                         OriginalFileName = cleanFileName,
-                        SupplierName = string.IsNullOrWhiteSpace(dto.SupplierName)
-                            ? "Proveedor no identificado"
-                            : dto.SupplierName.Trim(),
-                        SupplierTaxId = dto.SupplierTaxId?.Trim() ?? string.Empty,
-                        InvoiceNumber = dto.InvoiceNumber?.Trim() ?? string.Empty,
+                        SupplierName = supplierName,
+                        SupplierTaxId = supplierTaxId,
+                        InvoiceNumber = invoiceNumber,
                         IssueDate = ParseIssueDateUtc(dto.IssueDate),
                         Subtotal = dto.Subtotal,
                         TaxAmount = dto.TaxAmount,
@@ -156,6 +234,13 @@ namespace InvoiceExtractor.Infrastructure.Services
 
                     _context.Invoices.Add(invoice);
                     batch.SuccessCount++;
+                    billableDocumentsCount++;
+
+                    if (!string.IsNullOrWhiteSpace(invoiceKey))
+                    {
+                        seenInvoicesInBatch[invoiceKey] = cleanFileName;
+                        existingInvoiceKeys.Add(invoiceKey);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -176,7 +261,10 @@ namespace InvoiceExtractor.Infrastructure.Services
             batch.EstimatedCostUsd = Math.Round(batch.EstimatedCostUsd, 6, MidpointRounding.AwayFromZero);
             batch.ActualCostUsd = Math.Round(batch.ActualCostUsd, 6, MidpointRounding.AwayFromZero);
 
-            // Descontar créditos extra solo si este lote excede el cupo mensual disponible
+            // Descontar créditos extra solo sobre los documentos efectivamente cargados que superen el cupo mensual
+            int extraNeededForBatch = billableDocumentsCount - remainingMonthlyBefore;
+            if (extraNeededForBatch < 0) extraNeededForBatch = 0;
+
             if (extraNeededForBatch > 0 && accountId > 0)
             {
                 var creditRecord = await _context.AccountDocumentCredits
@@ -210,6 +298,42 @@ namespace InvoiceExtractor.Infrastructure.Services
                     Reason = e.Reason
                 }).ToList()
             };
+        }
+
+        private static string ComputeSha256Hex(byte[] bytes)
+        {
+            var hash = SHA256.HashData(bytes);
+            return Convert.ToHexString(hash);
+        }
+
+        private static string BuildInvoiceDuplicateKey(string? supplierTaxId, string? supplierName, string? invoiceNumber)
+        {
+            var normNumber = NormalizeToken(invoiceNumber);
+            if (string.IsNullOrWhiteSpace(normNumber))
+                return string.Empty;
+
+            var normSupplier = !string.IsNullOrWhiteSpace(supplierTaxId)
+                ? NormalizeToken(supplierTaxId)
+                : NormalizeToken(supplierName);
+
+            if (string.IsNullOrWhiteSpace(normSupplier))
+                return $"DOC:{normNumber}";
+
+            return $"{normSupplier}|{normNumber}";
+        }
+
+        private static string NormalizeToken(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var sb = new StringBuilder(value.Length);
+            foreach (var ch in value.Trim().ToUpperInvariant())
+            {
+                if (char.IsLetterOrDigit(ch))
+                    sb.Append(ch);
+            }
+            return sb.ToString();
         }
 
         private static string ExtractFolderName(string relativeOrFileName)
