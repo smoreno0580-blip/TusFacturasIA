@@ -1,113 +1,340 @@
-﻿@model IEnumerable<InvoiceExtractor.Core.Entities.Invoice>
+﻿@using System.Text.Json
+@model InvoiceExtractor.Web.Controllers.WeeklyDashboardViewModel
 @{
-    ViewData["Title"] = "Panel de Control - Extractor de Facturas";
+    ViewData["Title"] = "Inicio y KPIs Semanales";
+    var weekRangeLabel = $"{Model.WeekStartUtc:dd/MM/yyyy} – {DateTime.UtcNow:dd/MM/yyyy} (UTC)";
 }
 
-<script src="https://cdn.tailwindcss.com"></script>
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <!-- Encabezado -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Resumen Semanal · @weekRangeLabel
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1.5">
+                Panel de Inicio
+            </h1>
+            <p class="text-sm text-slate-600 mt-1">
+                @(Model.IsAdmin
+                                ? "Actividad semanal consolidada de tu cuenta: informes por usuario, documentos cargados y clientes nuevos."
+                                : "Seguimiento semanal de tus documentos procesados en la plataforma.")
+            </p>
+        </div>
 
-<div class="bg-gray-50 min-h-screen font-sans text-gray-800">
-    <!-- Header -->
-    <header class="bg-white border-b border-gray-200 sticky top-0 z-40">
-        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-            <div class="flex items-center space-x-3">
-                <div class="w-9 h-9 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-md shadow-emerald-600/20">
-                    F
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a asp-controller="BatchInvoices" asp-action="Index"
+               class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 transition">
+                Lotes e Informes
+            </a>
+            <a asp-controller="BatchInvoices" asp-action="Upload"
+               class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/25 transition">
+                + Cargar Carpeta
+            </a>
+        </div>
+    </div>
+
+    @if (Model.IsAdmin)
+    {
+        <!-- 3 KPIs Semanales para Administrador -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- KPI 1: Informes cargados por usuario en la semana -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 flex flex-col justify-between gap-4">
+                <div>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Informes cargados por usuario (Semana)
+                    </p>
+                    <p class="text-3xl font-extrabold text-slate-900 mt-2">
+                        @Model.WeeklyReportsCount
+                    </p>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Total de lotes/informes creados desde el lunes
+                    </p>
                 </div>
-                <h1 class="text-xl font-bold text-gray-900 tracking-tight">Panel de <span class="text-emerald-600">Facturas</span></h1>
-            </div>
-            <div class="flex items-center space-x-4">
-                <a asp-action="ExportToExcel" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-lg text-sm shadow-sm flex items-center space-x-2 transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                    <span>Exportar a Excel</span>
-                </a>
+
+                <div class="pt-3 border-t border-slate-100 space-y-1.5">
+                    @if (Model.TopUsersThisWeek.Any())
+                    {
+                        @foreach (var u in Model.TopUsersThisWeek)
+                        {
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-medium text-slate-700 truncate pr-2">@u.UserName</span>
+                                <span class="font-bold text-emerald-700 whitespace-nowrap">
+                                    @u.ReportsCount @(u.ReportsCount == 1 ? "informe" : "informes") · @u.DocsCount docs
+                                </span>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-xs text-slate-400">Sin cargas de usuarios esta semana.</p>
+                    }
             </div>
         </div>
-    </header>
 
-    <main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
-        <!-- Area de Carga Drag & Drop -->
-        <section class="bg-white p-8 rounded-2xl border-2 border-dashed border-emerald-200 hover:border-emerald-500 transition text-center shadow-sm" id="dropZone">
-            <div class="max-w-md mx-auto space-y-4">
-                <div class="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl">
-                    📁
-                </div>
+        <!-- KPI 2: Consolidado semanal de documentos cargados -->
+        <div class="bg-white rounded-2xl border border-emerald-200/90 shadow-sm p-6 flex flex-col justify-between gap-4">
+            <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                    Consolidado documentos (Semana)
+                </p>
+                <p class="text-3xl font-extrabold text-slate-900 mt-2">
+                    @Model.WeeklyDocsConsolidated
+                </p>
+                <p class="text-xs text-slate-500 mt-1">
+                    Documentos procesados en la semana actual
+                </p>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span class="text-slate-500">Promedio por informe</span>
+                <span class="font-bold text-slate-800">
+                    @(Model.WeeklyReportsCount > 0
+                                        ? ((double)Model.WeeklyDocsConsolidated / Model.WeeklyReportsCount).ToString("0.0")
+                                        : "0.0") docs
+                </span>
+            </div>
+        </div>
+
+            <!-- KPI 3: Clientes nuevos en la semana y su total de documentos -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 flex flex-col justify-between gap-4">
                 <div>
-                    <h3 class="text-lg font-bold text-gray-900">Arrastra y suelta tus facturas aquí</h3>
-                    <p class="text-xs text-gray-500 mt-1">Soporta imágenes (PNG, JPG) y archivos PDF</p>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Clientes nuevos (Semana)
+                    </p>
+                    <p class="text-3xl font-extrabold text-slate-900 mt-2">
+                        @Model.NewClientsCountThisWeek
+                    </p>
+                    <p class="text-xs text-slate-500 mt-1">
+                        Registrados desde el @Model.WeekStartUtc.ToString("dd/MM")
+                    </p>
                 </div>
-                <input type="file" id="fileInput" class="hidden" accept="image/*,.pdf" />
-                <button onclick="document.getElementById('fileInput').click()" class="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-700 text-sm font-semibold px-5 py-2.5 rounded-lg transition">
-                    Examinar Archivos
-                </button>
-            </div>
-            <div id="uploadStatus" class="mt-4 hidden text-sm font-medium text-emerald-600">Procesando factura con IA...</div>
-        </section>
 
-        <!-- Tabla de Resultados -->
-        <section class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
-                <h2 class="text-lg font-bold text-gray-900">Facturas Extraídas</h2>
-                <span class="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full">@Model.Count() Registros</span>
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Documentos en clientes nuevos</span>
+                    <span class="font-bold text-emerald-700">
+                        @Model.DocsForNewClientsThisWeek docs
+                    </span>
+                </div>
             </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-sm">
-                    <thead>
-                        <tr class="bg-gray-50 border-b border-gray-100 text-gray-500 font-semibold text-xs uppercase tracking-wider">
-                            <th class="px-6 py-3">N° Factura</th>
-                            <th class="px-6 py-3">Proveedor</th>
-                            <th class="px-6 py-3">RUC / NIT</th>
-                            <th class="px-6 py-3">Fecha</th>
-                            <th class="px-6 py-3 text-right">Subtotal</th>
-                            <th class="px-6 py-3 text-right">Impuesto</th>
-                            <th class="px-6 py-3 text-right">Total</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 font-medium text-gray-700">
-                        @foreach (var item in Model)
-                        {
-                            <tr class="hover:bg-gray-50/50 transition">
-                                <td class="px-6 py-4 font-bold text-gray-900">@item.InvoiceNumber</td>
-                                <td class="px-6 py-4">@item.SupplierName</td>
-                                <td class="px-6 py-4 text-gray-500">@item.SupplierTaxId</td>
-                                <td class="px-6 py-4 text-gray-500">@item.IssueDate.ToString("yyyy-MM-dd")</td>
-                                <td class="px-6 py-4 text-right">@item.Subtotal.ToString("C")</td>
-                                <td class="px-6 py-4 text-right">@item.TaxAmount.ToString("C")</td>
-                                <td class="px-6 py-4 text-right font-bold text-emerald-600">@item.TotalAmount.ToString("C")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+        </div>
+
+        <!-- Gráficos de Barras para Administrador -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Gráfico 1: Documentos diarios (Consolidado vs Clientes Nuevos) -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">
+                        Documentos cargados por día (Semana)
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Comparativa diaria entre el consolidado total y los clientes nuevos creados esta semana.
+                    </p>
+                </div>
+                <div class="relative h-72 w-full">
+                    <canvas id="adminDailyDocsChart"></canvas>
+                </div>
             </div>
-        </section>
-    </main>
+
+            <!-- Gráfico 2: Informes y documentos por usuario en la semana -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">
+                        Actividad por usuario (Semana)
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Cantidad de informes cargados y total de documentos procesados por cada usuario.
+                    </p>
+                </div>
+            @if (Model.AllUsersThisWeek.Any())
+                {
+                    <div class="relative h-72 w-full">
+                        <canvas id="adminUserActivityChart"></canvas>
+                    </div>
+                }
+                else
+                {
+                    <div class="h-72 flex items-center justify-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
+                        Aún no hay informes cargados por usuarios esta semana.
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Vista para Usuario Operativo: KPI + Gráfico de Barras Semanal -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+            <div class="bg-white rounded-2xl border border-emerald-200/90 shadow-sm p-6 flex flex-col justify-between gap-4">
+                <div>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                        Documentos cargados esta semana
+                    </p>
+                    <p class="text-4xl font-extrabold text-slate-900 mt-2">
+                        @Model.MyWeeklyDocsCount
+                    </p>
+                    <p class="text-xs text-slate-500 mt-1.5">
+                        Distribuidos en <strong class="text-slate-700">@Model.MyWeeklyReportsCount</strong> @(Model.MyWeeklyReportsCount == 1 ? "informe/lote" : "informes/lotes") desde el @Model.WeekStartUtc.ToString("dd/MM").
+                    </p>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">Promedio diario (7 días)</span>
+                    <span class="font-bold text-emerald-700">
+                        @((Model.MyWeeklyDocsCount / 7.0).ToString("0.0")) docs/día
+                    </span>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-sm p-6 space-y-4">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">
+                        Tus documentos cargados por día (Semana)
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Evolución diaria de los documentos que has procesado de lunes a domingo.
+                    </p>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="userDailyDocsChart"></canvas>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
-<script>
-    const dropZone = document.getElementById('dropZone');
-    const fileInput = document.getElementById('fileInput');
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const isAdmin = @Model.IsAdmin.ToString().ToLowerInvariant();
+            const dayLabels = @Html.Raw(JsonSerializer.Serialize(Model.WeekDayLabels));
 
-    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+            const commonGrid = { color: 'rgba(148, 163, 184, 0.16)' };
+            const commonTicks = { color: '#64748b', font: { size: 11, weight: '600' } };
 
-    function handleFiles(files) {
-        if (!files.length) return;
-        const formData = new FormData();
-        formData.append('file', files[0]);
+            if (isAdmin) {
+                const dailyConsolidated = @Html.Raw(JsonSerializer.Serialize(Model.DailyConsolidatedDocs));
+                const dailyNewClientDocs = @Html.Raw(JsonSerializer.Serialize(Model.DailyNewClientDocs));
 
-        document.getElementById('uploadStatus').classList.remove('hidden');
+                const dailyCanvas = document.getElementById('adminDailyDocsChart');
+                if (dailyCanvas) {
+                    new Chart(dailyCanvas, {
+                        type: 'bar',
+                        data: {
+                            labels: dayLabels,
+                            datasets: [
+                                {
+                                    label: 'Documentos consolidados',
+                                    data: dailyConsolidated,
+                                    backgroundColor: '#059669',
+                                    borderRadius: 6,
+                                    maxBarThickness: 28
+                                },
+                                {
+                                    label: 'Docs en clientes nuevos',
+                                    data: dailyNewClientDocs,
+                                    backgroundColor: '#38bdf8',
+                                    borderRadius: 6,
+                                    maxBarThickness: 28
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: { boxWidth: 12, usePointStyle: true, color: '#334155', font: { size: 12, weight: '600' } }
+                                }
+                            },
+                            scales: {
+                                x: { grid: { display: false }, ticks: commonTicks },
+                                y: { beginAtZero: true, grid: commonGrid, ticks: { ...commonTicks, precision: 0 } }
+                            }
+                        }
+                    });
+                }
 
-        fetch('/Dashboard/UploadInvoice', {
-            method: 'POST',
-            body: formData
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                location.reload();
+                const userLabels = @Html.Raw(JsonSerializer.Serialize(Model.AllUsersThisWeek.Select(u => u.UserName)));
+                const userReports = @Html.Raw(JsonSerializer.Serialize(Model.AllUsersThisWeek.Select(u => u.ReportsCount)));
+                const userDocs = @Html.Raw(JsonSerializer.Serialize(Model.AllUsersThisWeek.Select(u => u.DocsCount)));
+
+                const userActivityCanvas = document.getElementById('adminUserActivityChart');
+                if (userActivityCanvas && userLabels.length > 0) {
+                    new Chart(userActivityCanvas, {
+                        type: 'bar',
+                        data: {
+                            labels: userLabels,
+                            datasets: [
+                                {
+                                    label: 'Informes cargados',
+                                    data: userReports,
+                                    backgroundColor: '#0f172a',
+                                    borderRadius: 6,
+                                    maxBarThickness: 22
+                                },
+                                {
+                                    label: 'Documentos totales',
+                                    data: userDocs,
+                                    backgroundColor: '#10b981',
+                                    borderRadius: 6,
+                                    maxBarThickness: 22
+                                }
+                            ]
+                        },
+                        options: {
+                            indexAxis: 'y',
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: { boxWidth: 12, usePointStyle: true, color: '#334155', font: { size: 12, weight: '600' } }
+                                }
+                            },
+                            scales: {
+                                x: { beginAtZero: true, grid: commonGrid, ticks: { ...commonTicks, precision: 0 } },
+                                y: { grid: { display: false }, ticks: commonTicks }
+                            }
+                        }
+                    });
+                }
             } else {
-                alert(data.message);
+                const myDailyDocs = @Html.Raw(JsonSerializer.Serialize(Model.MyDailyDocs));
+                const userDailyCanvas = document.getElementById('userDailyDocsChart');
+
+                if (userDailyCanvas) {
+                    new Chart(userDailyCanvas, {
+                        type: 'bar',
+                        data: {
+                            labels: dayLabels,
+                            datasets: [
+                                {
+                                    label: 'Mis documentos cargados',
+                                    data: myDailyDocs,
+                                    backgroundColor: '#059669',
+                                    hoverBackgroundColor: '#047857',
+                                    borderRadius: 8,
+                                    maxBarThickness: 36
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: { display: false }
+                            },
+                            scales: {
+                                x: { grid: { display: false }, ticks: commonTicks },
+                                y: { beginAtZero: true, grid: commonGrid, ticks: { ...commonTicks, precision: 0 } }
+                            }
+                        }
+                    });
+                }
             }
-        })
-        .catch(() => alert('Error al procesar el archivo.'))
-        .finally(() => document.getElementById('uploadStatus').classList.add('hidden'));
-    }
-</script>
+        })();
+    </script>
+}

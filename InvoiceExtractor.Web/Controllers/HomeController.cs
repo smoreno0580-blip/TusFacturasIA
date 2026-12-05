@@ -8,7 +8,7 @@ namespace InvoiceExtractor.Web.Controllers
         {
             if (User?.Identity?.IsAuthenticated == true)
             {
-                return RedirectToAction("Index", "BatchInvoices");
+                return RedirectToAction("Index", "Dashboard");
             }
 
             return View();

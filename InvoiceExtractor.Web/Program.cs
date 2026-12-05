@@ -46,7 +46,6 @@ builder.Services.AddScoped<BatchInvoiceService>();
 builder.Services.AddScoped<SubscriptionQuotaService>();
 builder.Services.AddScoped<SuperAdminService>();
 builder.Services.AddScoped<BatchObservationService>();
-builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AiModelConfigService>();
 builder.Services.AddScoped<ITutorialService, TutorialService>();
 
@@ -86,6 +85,6 @@ app.UseAuthorization();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
+    pattern: "{controller=Dashboard}/{action=Index}/{id?}");
 
 app.Run();
