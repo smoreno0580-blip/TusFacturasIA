@@ -52,13 +52,14 @@ namespace InvoiceExtractor.Infrastructure.Services
                 return false;
 
             var normalizedEmail = await GetCurrentUserEmailAsync();
-            var accountId = _currentUser.AccountId;
+            if (string.IsNullOrWhiteSpace(normalizedEmail))
+                return false;
 
             return await _context.SuperAdmins
                 .AsNoTracking()
                 .AnyAsync(sa => sa.IsActive &&
-                    ((!string.IsNullOrEmpty(normalizedEmail) && sa.Email != null && sa.Email.ToLower() == normalizedEmail) ||
-                     (accountId > 0 && sa.AccountId.HasValue && sa.AccountId.Value == accountId)));
+                    sa.Email != null &&
+                    sa.Email.ToLower() == normalizedEmail);
         }
 
         public async Task<List<SuperAdmin>> GetAllAsync()

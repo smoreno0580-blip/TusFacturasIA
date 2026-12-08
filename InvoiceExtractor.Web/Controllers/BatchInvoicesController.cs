@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+﻿using DocumentFormat.OpenXml.Spreadsheet;
 using InvoiceExtractor.Core.DTOs;
 using InvoiceExtractor.Core.Entities;
 using InvoiceExtractor.Core.Interfaces;
@@ -7,6 +7,7 @@ using InvoiceExtractor.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 
 namespace InvoiceExtractor.Web.Controllers
 {
@@ -760,6 +761,7 @@ namespace InvoiceExtractor.Web.Controllers
             int extraPack = Math.Max(0, quota?.ExtraCreditsBalance ?? 0);
             int monthlyRem = Math.Max(0, (quota?.MonthlyLimit ?? 0) - (quota?.UsedThisMonth ?? 0));
             int availableDocs = quota?.TotalAvailable ?? (monthlyRem + extraPack);
+            var userId = _currentUser.UserId;
 
             if (availableDocs <= 0)
             {
@@ -785,6 +787,7 @@ namespace InvoiceExtractor.Web.Controllers
             var batch = new InvoiceBatch
             {
                 AccountId = accountId > 0 ? accountId : null,
+                UserId = userId > 0 ? userId : 1,
                 ClientId = selectedClient?.Id,
                 ClientName = resolvedClientName,
                 FolderName = resolvedFolder,

@@ -10,11 +10,11 @@
 @inject SubscriptionQuotaService QuotaService
 
 @{
-    var isAuthenticated = User?.Identity?.IsAuthenticated == true;
+    var isAuthenticated = User?.Identity?.IsAuthenticated == true && CurrentUser.IsAuthenticated;
     var userName = User?.Identity?.Name ?? "Usuario";
-    var userRole = User?.FindFirstValue(ClaimTypes.Role) ?? UserRoles.User;
+    var userRole = isAuthenticated ? CurrentUser.Role : UserRoles.User;
     var accountName = User?.FindFirstValue("AccountName") ?? "Cuenta Madre";
-    var isAdmin = string.Equals(userRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase);
+    var isAdmin = isAuthenticated && string.Equals(userRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase);
 
     string? companyLogoUrl = null;
     var isSuperAdmin = false;
@@ -26,11 +26,23 @@
 
     if (isAuthenticated)
     {
-        if (CurrentUser.AccountId > 0)
+        isSuperAdmin = await SuperAdminService.IsCurrentUserSuperAdminAsync();
+
+        int currentAccountId = 0;
+        try
+        {
+            currentAccountId = CurrentUser.AccountId;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            currentAccountId = 0;
+        }
+
+        if (currentAccountId > 0)
         {
             var accountInfo = await DbContext.Accounts
                 .AsNoTracking()
-                .Where(a => a.Id == CurrentUser.AccountId)
+                .Where(a => a.Id == currentAccountId)
                 .Select(a => new { a.Name, a.LogoPath, a.UpdatedAt })
                 .FirstOrDefaultAsync();
 
@@ -59,7 +71,6 @@
         remainingPlanDocsForBanner = diffDocs > 0 ? diffDocs : 0;
         showMonthEndWarning = daysRemainingInMonth <= 5 && remainingPlanDocsForBanner > 0;
 
-        isSuperAdmin = await SuperAdminService.IsCurrentUserSuperAdminAsync();
         if (isSuperAdmin)
         {
             pendingPaymentsCount = await DbContext.CreditTransactions
@@ -173,7 +184,7 @@
                                 Planes y Cuenta
                             </div>
 
-                            @if (isAdmin)
+                            @if (isAdmin || isSuperAdmin)
                             {
                                 <a asp-controller="Billing" asp-action="Checkout"
                                    onclick="closeSidebar()"
@@ -228,7 +239,7 @@
                 <div class="p-3.5 border-t border-slate-100 space-y-2">
                     <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs">
                         <div class="font-semibold text-slate-800 truncate">@accountName</div>
-                        <div class="text-slate-500 mt-0.5 truncate">@userName · @userRole</div>
+                        <div class="text-slate-500 mt-0.5 truncate">@userName · @(isSuperAdmin ? "SuperAdmin" : userRole)</div>
                     </div>
 
                     <div class="px-1.5 text-[11px] leading-snug text-slate-500">
@@ -272,7 +283,7 @@
                                     <span class="max-w-[140px] truncate">@accountName</span>
                                     <span>·</span>
                                     <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
-                                        @userRole
+                                        @(isSuperAdmin ? "SuperAdmin" : userRole)
                                     </span>
                                 </div>
                             </div>
